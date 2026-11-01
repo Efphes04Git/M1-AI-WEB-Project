@@ -1,0 +1,429 @@
+import { HttpErrorResponse, HttpEventType } from '@angular/common/http';
+import { Component, computed, inject, OnDestroy, signal } from '@angular/core';
+import { MatSnackBar, MatSnackBarModule } from '@angular/material/snack-bar';
+import { FormControl, ReactiveFormsModule } from '@angular/forms';
+import { Track } from '../../shared/models/track.model';
+import { TrackService } from '../../shared/services/track.service';
+import { apiErrorMessage } from '../../shared/utils/api-error';
+
+const MAX_UPLOAD_BYTES = 25 * 1024 * 1024;
+const MAX_COVER_BYTES = 5 * 1024 * 1024;
+const ALLOWED_COVER_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp']);
+const ALLOWED_AUDIO_TYPES = new Set([
+  'audio/mpeg',
+  'audio/wav',
+  'audio/x-wav',
+  'audio/ogg',
+  'audio/mp4',
+  'audio/x-m4a',
+]);
+
+@Component({
+  imports: [MatSnackBarModule, ReactiveFormsModule],
+  templateUrl: './tracks-page.html',
+  styleUrl: './tracks-page.css',
+})
+export class TracksPageComponent implements OnDestroy {
+  private readonly service = inject(TrackService);
+  private readonly snackBar = inject(MatSnackBar);
+  private readonly sizeFormatter = new Intl.NumberFormat(undefined, {
+    maximumFractionDigits: 1,
+  });
+  private readonly dateFormatter = new Intl.DateTimeFormat(undefined, {
+    dateStyle: 'medium',
+    timeStyle: 'short',
+  });
+
+  readonly tracks = signal<Track[]>([]);
+  readonly coverUrls = signal<Record<string, string>>({});
+  readonly titleFilter = signal('');
+  readonly visibleTracks = computed(() => {
+    const query = this.titleFilter().trim().toLocaleLowerCase();
+    return query
+      ? this.tracks().filter((track) => track.title.toLocaleLowerCase().includes(query))
+      : this.tracks();
+  });
+  readonly page = signal(1);
+  readonly pages = signal(1);
+  readonly loading = signal(false);
+  readonly error = signal('');
+  readonly uploadLoading = signal(false);
+  readonly uploadProgress = signal(0);
+  readonly uploadError = signal('');
+  readonly uploadSuccess = signal('');
+  readonly currentTrackTitle = signal('');
+  readonly audioError = signal('');
+  readonly deletingTrackId = signal<string | null>(null);
+  readonly audioUrl = signal('');
+  readonly title = new FormControl('', { nonNullable: true });
+  private fileInput?: HTMLInputElement;
+  private coverInput?: HTMLInputElement;
+  private coverLoadVersion = 0;
+  private audioLoadVersion = 0;
+  private playingTrackId = '';
+  file?: File;
+  coverFile?: File;
+
+  constructor() {
+    this.load();
+  }
+
+  choose(event: Event): void {
+    if (!(event.target instanceof HTMLInputElement)) {
+      return;
+    }
+
+    this.fileInput = event.target;
+    this.file = event.target.files?.[0];
+    this.uploadError.set('');
+    this.uploadSuccess.set('');
+
+    if (this.file) {
+      const validationError = this.validateFile(this.file);
+      if (validationError) {
+        this.file = undefined;
+        event.target.value = '';
+        this.uploadError.set(validationError);
+      }
+    }
+
+    console.debug('[TracksPage] Fichier sélectionné', this.file?.name);
+  }
+
+  chooseCover(event: Event): void {
+    if (!(event.target instanceof HTMLInputElement)) {
+      return;
+    }
+
+    this.coverInput = event.target;
+    this.coverFile = event.target.files?.[0];
+    this.uploadError.set('');
+    this.uploadSuccess.set('');
+
+    if (this.coverFile) {
+      const validationError = this.validateCover(this.coverFile);
+      if (validationError) {
+        this.coverFile = undefined;
+        event.target.value = '';
+        this.uploadError.set(validationError);
+      }
+    }
+  }
+
+  load(): void {
+    const requestVersion = ++this.coverLoadVersion;
+    this.releaseCoverUrls();
+    this.loading.set(true);
+    this.error.set('');
+
+    this.service.list(this.page()).subscribe({
+      next: (response) => {
+        if (requestVersion !== this.coverLoadVersion) {
+          return;
+        }
+        console.debug('[TracksPage] Pistes chargées', response.items.length);
+        this.pages.set(Math.max(1, response.pages));
+        if (this.page() > this.pages()) {
+          this.page.set(this.pages());
+          this.load();
+          return;
+        }
+        this.tracks.set(response.items);
+        this.loading.set(false);
+        for (const track of response.items) {
+          if (track.cover) {
+            this.loadCover(track, requestVersion);
+          }
+        }
+      },
+      error: (error: unknown) => {
+        if (requestVersion !== this.coverLoadVersion) {
+          return;
+        }
+        console.error('[TracksPage] Chargement impossible', error);
+        this.error.set('Impossible to load the library. Please try again.');
+        this.loading.set(false);
+      },
+    });
+  }
+
+  go(page: number): void {
+    const nextPage = Math.max(1, page);
+
+    if (nextPage === this.page()) {
+      return;
+    }
+
+    this.page.set(nextPage);
+    this.load();
+  }
+
+  setTitleFilter(event: Event): void {
+    if (event.target instanceof HTMLInputElement) {
+      this.titleFilter.set(event.target.value);
+    }
+  }
+
+  formatSize(bytes: number): string {
+    if (!Number.isFinite(bytes) || bytes < 0) {
+      return 'Size unavailable';
+    }
+
+    const units = ['B', 'KB', 'MB', 'GB'];
+    let size = bytes;
+    let unitIndex = 0;
+
+    while (size >= 1024 && unitIndex < units.length - 1) {
+      size /= 1024;
+      unitIndex++;
+    }
+
+    return `${this.sizeFormatter.format(size)} ${units[unitIndex]}`;
+  }
+
+  formatDate(value: string): string {
+    const date = new Date(value);
+    return Number.isNaN(date.getTime())
+      ? 'Date unavailable'
+      : this.dateFormatter.format(date);
+  }
+
+  private validateFile(file: File): string {
+    if (!ALLOWED_AUDIO_TYPES.has(file.type)) {
+      return 'Choose an MP3, WAV, OGG, or M4A audio file.';
+    }
+
+    if (file.size > MAX_UPLOAD_BYTES) {
+      return 'The audio file must be 25 MB or smaller.';
+    }
+
+    return '';
+  }
+
+  private validateCover(file: File): string {
+    if (!ALLOWED_COVER_TYPES.has(file.type)) {
+      return 'Choose a JPEG, PNG, or WebP cover image.';
+    }
+
+    if (file.size > MAX_COVER_BYTES) {
+      return 'The cover image must be 5 MB or smaller.';
+    }
+
+    return '';
+  }
+
+  upload(): void {
+    if (this.uploadLoading()) {
+      return;
+    }
+
+    this.uploadError.set('');
+    this.uploadSuccess.set('');
+
+    if (!this.file) {
+      this.uploadError.set('Choose an audio file before uploading.');
+      return;
+    }
+
+    const validationError = this.validateFile(this.file);
+    if (validationError) {
+      this.uploadError.set(validationError);
+      return;
+    }
+
+    if (this.coverFile) {
+      const coverValidationError = this.validateCover(this.coverFile);
+      if (coverValidationError) {
+        this.uploadError.set(coverValidationError);
+        return;
+      }
+    }
+
+    this.uploadLoading.set(true);
+    this.title.disable();
+    this.uploadProgress.set(0);
+    this.uploadError.set('');
+    this.uploadSuccess.set('');
+
+    const file = this.file;
+    const cover = this.coverFile;
+    const trackTitle = this.title.value.trim() || file.name;
+
+    this.service.upload(file, trackTitle, cover).subscribe({
+      next: (event) => {
+        if (event.type === HttpEventType.UploadProgress && event.total) {
+          const percent = Math.round((event.loaded / event.total) * 100);
+          this.uploadProgress.set(percent);
+          console.debug('[TracksPage] Upload progress', percent);
+        }
+
+        if (event.type === HttpEventType.Response) {
+          if (!event.body) {
+            this.uploadLoading.set(false);
+            this.title.enable();
+            this.uploadProgress.set(0);
+            this.uploadError.set('The server returned an empty upload response.');
+            return;
+          }
+
+          console.debug('[TracksPage] Piste envoyée', event.body.id);
+          this.uploadLoading.set(false);
+          this.uploadSuccess.set('Track uploaded successfully.');
+          this.title.setValue('');
+          this.title.enable();
+          this.file = undefined;
+          this.coverFile = undefined;
+          if (this.fileInput) {
+            this.fileInput.value = '';
+          }
+          if (this.coverInput) {
+            this.coverInput.value = '';
+          }
+          this.page.set(1);
+          this.load();
+        }
+      },
+      error: (error: unknown) => {
+        console.error('[TracksPage] Envoi impossible', error);
+        this.uploadLoading.set(false);
+        this.title.enable();
+        this.uploadProgress.set(0);
+        this.uploadError.set(
+          apiErrorMessage(error, 'Upload failed. Please check the file and try again.'),
+        );
+      },
+    });
+  }
+
+  delete(track: Track): void {
+    if (this.deletingTrackId()) {
+      return;
+    }
+
+    if (!window.confirm(`Delete "${track.title}"? This cannot be undone.`)) {
+      return;
+    }
+
+    this.deletingTrackId.set(track.id);
+
+    this.service.delete(track.id).subscribe({
+      next: () => {
+        console.debug('[TracksPage] Piste supprimée', track.id);
+        this.deletingTrackId.set(null);
+        this.showDeleteSnackBar(`"${track.title}" was deleted.`, false);
+        if (this.playingTrackId === track.id) {
+          this.audioLoadVersion++;
+          this.releaseAudioUrl();
+          this.playingTrackId = '';
+          this.currentTrackTitle.set('');
+        }
+
+        if (this.tracks().length === 1 && this.page() > 1) {
+          this.page.update((page) => page - 1);
+        }
+
+        this.load();
+      },
+      error: (error: unknown) => {
+        console.error('[TracksPage] Suppression impossible', error);
+        this.deletingTrackId.set(null);
+        if (error instanceof HttpErrorResponse && error.status === 404) {
+          this.showDeleteSnackBar(
+            'This track is no longer available or is not owned by your account. The library has been refreshed.',
+            true,
+          );
+          this.load();
+          return;
+        }
+
+        this.showDeleteSnackBar(
+          apiErrorMessage(error, 'Unable to delete this track. Please try again.'),
+          true,
+        );
+      },
+    });
+  }
+
+  private showDeleteSnackBar(message: string, isError: boolean): void {
+    this.snackBar.open(message, 'Dismiss', {
+      duration: isError ? 6000 : 4000,
+      horizontalPosition: 'end',
+      verticalPosition: 'top',
+      politeness: isError ? 'assertive' : 'polite',
+      panelClass: ['track-delete-snackbar', isError ? 'track-delete-snackbar-error' : 'track-delete-snackbar-success'],
+    });
+  }
+
+  play(track: Track): void {
+    const requestVersion = ++this.audioLoadVersion;
+    this.releaseAudioUrl();
+    this.audioError.set('');
+    this.currentTrackTitle.set(track.title);
+    this.playingTrackId = track.id;
+
+    this.service.audio(track.id).subscribe({
+      next: (blob) => {
+        if (requestVersion !== this.audioLoadVersion) {
+          return;
+        }
+        console.debug('[TracksPage] Audio chargé', track.id);
+        this.releaseAudioUrl();
+        this.audioUrl.set(URL.createObjectURL(blob));
+      },
+      error: (error: unknown) => {
+        if (requestVersion !== this.audioLoadVersion) {
+          return;
+        }
+        console.error('[TracksPage] Lecture impossible', error);
+        this.audioError.set(
+          apiErrorMessage(error, 'This track could not be loaded for playback.'),
+        );
+      },
+    });
+  }
+
+  onAudioError(): void {
+    this.audioError.set('The audio could not be played. Try selecting the track again.');
+  }
+
+  ngOnDestroy(): void {
+    this.audioLoadVersion++;
+    this.releaseAudioUrl();
+    this.coverLoadVersion++;
+    this.releaseCoverUrls();
+  }
+
+  private releaseAudioUrl(): void {
+    const currentUrl = this.audioUrl();
+    if (currentUrl) {
+      URL.revokeObjectURL(currentUrl);
+      this.audioUrl.set('');
+    }
+  }
+
+  private loadCover(track: Track, requestVersion: number): void {
+    this.service.cover(track.id).subscribe({
+      next: (blob) => {
+        if (
+          requestVersion !== this.coverLoadVersion ||
+          !this.tracks().some((item) => item.id === track.id)
+        ) {
+          return;
+        }
+
+        const objectUrl = URL.createObjectURL(blob);
+        this.coverUrls.update((urls) => ({ ...urls, [track.id]: objectUrl }));
+      },
+      error: (error: unknown) => {
+        console.error(`[TracksPage] Couverture impossible à charger pour ${track.id}`, error);
+      },
+    });
+  }
+
+  private releaseCoverUrls(): void {
+    for (const objectUrl of Object.values(this.coverUrls())) {
+      URL.revokeObjectURL(objectUrl);
+    }
+    this.coverUrls.set({});
+  }
+}
