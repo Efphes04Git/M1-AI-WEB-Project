@@ -1,0 +1,116 @@
+<section>
+  <div class="hero">
+    <p class="eyebrow">MA BIBLIOTHÈQUE</p>
+    <h1>Backing tracks</h1>
+    <p>Importez, retrouvez et écoutez vos morceaux de travail.</p>
+  </div>
+
+  <div class="grid">
+    <article class="card">
+      <h2>Importer</h2>
+      <label>Titre<input [formControl]="title" /></label>
+      <label>
+        Fichier audio
+        <input
+          type="file"
+          accept=".mp3,.wav,.ogg,.m4a,audio/mpeg,audio/wav,audio/x-wav,audio/ogg,audio/mp4,audio/x-m4a"
+          (change)="choose($event)"
+          [disabled]="uploadLoading()"
+        />
+      </label>
+      <label>
+        Image de couverture (facultatif)
+        <input
+          type="file"
+          accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp"
+          (change)="chooseCover($event)"
+          [disabled]="uploadLoading()"
+        />
+      </label>
+      @if (uploadLoading()) {
+        <div class="progress" role="progressbar" aria-label="Upload progress" [attr.aria-valuenow]="uploadProgress()" aria-valuemin="0" aria-valuemax="100">
+          <div class="progress-bar" [style.width.%]="uploadProgress()"></div>
+        </div>
+        <p class="progress-label">Téléchargement : {{ uploadProgress() }}%</p>
+      }
+      @if (uploadError()) {
+        <p class="error" role="alert">{{ uploadError() }}</p>
+      }
+      @if (uploadSuccess()) {
+        <p class="success" role="status">{{ uploadSuccess() }}</p>
+      }
+      <button type="button" (click)="upload()" [disabled]="uploadLoading()">
+        {{ uploadLoading() ? 'Envoi en cours…' : 'Envoyer' }}
+      </button>
+    </article>
+
+    <article class="card">
+      <div class="row">
+        <h2>Mes pistes</h2>
+        <button type="button" (click)="load()">Actualiser</button>
+      </div>
+      <label>
+        Filtrer cette page par titre
+        <input
+          type="search"
+          [value]="titleFilter()"
+          (input)="setTitleFilter($event)"
+          aria-label="Filtrer les pistes de cette page par titre"
+        />
+      </label>
+      @if (loading()) {
+        <p>Chargement…</p>
+      }
+      @if (error()) {
+        <p role="alert">{{ error() }}</p>
+      }
+      <div class="track-list">
+        @for (track of visibleTracks(); track track.id) {
+          <article class="track-card">
+            @if (track.cover && coverUrls()[track.id]) {
+              <img
+                class="track-cover"
+                [src]="coverUrls()[track.id]"
+                [alt]="'Cover art for ' + track.title"
+              />
+            }
+            <div class="track-info">
+              <h3>{{ track.title }}</h3>
+              <small>
+              {{ track.originalName }} · {{ track.mimeType }} · {{ formatSize(track.size) }}
+              · Added {{ formatDate(track.createdAt) }}
+              </small>
+            </div>
+            <div class="track-actions">
+              <button type="button" (click)="play(track)" [attr.aria-label]="'Lire ' + track.title">Lire</button>
+              <button
+                type="button"
+                (click)="delete(track)"
+                [disabled]="deletingTrackId() !== null"
+                [attr.aria-label]="'Supprimer ' + track.title"
+              >
+                {{ deletingTrackId() === track.id ? 'Suppression…' : 'Supprimer' }}
+              </button>
+            </div>
+          </article>
+        } @empty {
+          @if (!loading() && !error()) {
+            <p>{{ tracks().length ? 'Aucune piste de cette page ne correspond au filtre.' : 'Aucune piste.' }}</p>
+          }
+        }
+      </div>
+      <div class="pager">
+        <button type="button" (click)="go(page() - 1)" [disabled]="page() <= 1">Préc.</button>
+        <span>Page {{ page() }} / {{ pages() }}</span>
+        <button type="button" (click)="go(page() + 1)" [disabled]="page() >= pages()">Suiv.</button>
+      </div>
+      @if (audioUrl()) {
+        <p aria-live="polite">Now playing: {{ currentTrackTitle() }}</p>
+        <audio [src]="audioUrl()" controls autoplay (error)="onAudioError()"></audio>
+      }
+      @if (audioError()) {
+        <p class="error" role="alert">{{ audioError() }}</p>
+      }
+    </article>
+  </div>
+</section>
