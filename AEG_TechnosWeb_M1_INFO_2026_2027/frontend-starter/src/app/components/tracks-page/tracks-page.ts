@@ -2,6 +2,7 @@ import { HttpErrorResponse, HttpEventType } from '@angular/common/http';
 import { Component, computed, inject, OnDestroy, signal } from '@angular/core';
 import { MatSnackBar, MatSnackBarModule } from '@angular/material/snack-bar';
 import { FormControl, ReactiveFormsModule } from '@angular/forms';
+import { Router } from '@angular/router';
 import { Track } from '../../shared/models/track.model';
 import { TrackService } from '../../shared/services/track.service';
 import { apiErrorMessage } from '../../shared/utils/api-error';
@@ -26,6 +27,7 @@ const ALLOWED_AUDIO_TYPES = new Set([
 export class TracksPageComponent implements OnDestroy {
   private readonly service = inject(TrackService);
   private readonly snackBar = inject(MatSnackBar);
+  private readonly router = inject(Router);
   private readonly sizeFormatter = new Intl.NumberFormat(undefined, {
     maximumFractionDigits: 1,
   });
@@ -51,6 +53,7 @@ export class TracksPageComponent implements OnDestroy {
   readonly uploadProgress = signal(0);
   readonly uploadError = signal('');
   readonly uploadSuccess = signal('');
+  readonly editorOpening = signal(false);
   readonly currentTrackTitle = signal('');
   readonly audioError = signal('');
   readonly deletingTrackId = signal<string | null>(null);
@@ -162,6 +165,38 @@ export class TracksPageComponent implements OnDestroy {
     if (event.target instanceof HTMLInputElement) {
       this.titleFilter.set(event.target.value);
     }
+  }
+
+  openEditor(): void {
+    if (this.editorOpening()) {
+      return;
+    }
+
+    this.editorOpening.set(true);
+    this.service.list(1, 1).subscribe({
+      next: (response) => {
+        this.editorOpening.set(false);
+        if (response.total === 0) {
+          this.snackBar.open(
+            'No audio files detected. Please add one to your library.',
+            'Dismiss',
+            { duration: 6000 },
+          );
+          return;
+        }
+
+        void this.router.navigateByUrl('/editor');
+      },
+      error: (error: unknown) => {
+        console.error('[TracksPage] Impossible de vérifier la bibliothèque', error);
+        this.editorOpening.set(false);
+        this.snackBar.open(
+          apiErrorMessage(error, 'Unable to check your audio library. Please try again.'),
+          'Dismiss',
+          { duration: 6000 },
+        );
+      },
+    });
   }
 
   formatSize(bytes: number): string {

@@ -47,7 +47,16 @@
     <article class="card">
       <div class="row">
         <h2>Mes pistes</h2>
-        <button type="button" (click)="load()">Actualiser</button>
+        <div class="track-actions">
+          <button
+            type="button"
+            (click)="openEditor()"
+            [disabled]="editorOpening()"
+          >
+            {{ editorOpening() ? 'Checking library…' : 'Open audio editor' }}
+          </button>
+          <button type="button" (click)="load()">Actualiser</button>
+        </div>
       </div>
       <label>
         Filtrer cette page par titre
