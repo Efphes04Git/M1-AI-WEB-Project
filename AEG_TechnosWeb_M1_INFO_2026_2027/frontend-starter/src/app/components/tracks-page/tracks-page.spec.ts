@@ -5,7 +5,7 @@ import {
 } from '@angular/common/http/testing';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { MatSnackBar } from '@angular/material/snack-bar';
-import { provideRouter } from '@angular/router';
+import { Router, provideRouter } from '@angular/router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Track } from '../../shared/models/track.model';
 import { authInterceptor } from '../../shared/interceptors/auth.interceptor';
@@ -112,6 +112,39 @@ describe('TracksPageComponent TP3 operations', () => {
       'Dismiss',
       expect.objectContaining({ politeness: 'assertive' }),
     );
+  });
+
+  it('shows the requested message instead of opening the editor when the library is empty', () => {
+    const navigate = vi.spyOn(TestBed.inject(Router), 'navigateByUrl');
+
+    component.openEditor();
+
+    const request = http.expectOne('/api/tracks?page=1&limit=1');
+    expect(request.request.method).toBe('GET');
+    request.flush({ items: [], page: 1, limit: 1, total: 0, pages: 0 });
+
+    expect(navigate).not.toHaveBeenCalled();
+    expect(snackBar.open).toHaveBeenCalledWith(
+      'No audio files detected. Please add one to your library.',
+      'Dismiss',
+      expect.objectContaining({ duration: 6000 }),
+    );
+    expect(component.editorOpening()).toBe(false);
+  });
+
+  it('opens the editor when the library contains audio', () => {
+    const navigate = vi
+      .spyOn(TestBed.inject(Router), 'navigateByUrl')
+      .mockResolvedValue(true);
+
+    component.openEditor();
+
+    http
+      .expectOne('/api/tracks?page=1&limit=1')
+      .flush({ items: [track], page: 1, limit: 1, total: 1, pages: 1 });
+
+    expect(navigate).toHaveBeenCalledWith('/editor');
+    expect(component.editorOpening()).toBe(false);
   });
 
   it('updates upload progress and restores controls after an HTTP error', () => {

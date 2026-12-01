@@ -615,3 +615,240 @@
 --------------------
 
 * Created a Github page in order to do the project
+
+**Log -> 17/11/2026**
+--------------------
+
+**Initial audio editor page and library track selection**
+---------------------------------------------------------
+
+* Added an **Open audio editor** action to the tracks library. Before navigation, it checks the authenticated user's library through `TrackService`. If the library is empty, it displays: “No audio files detected. Please add one to your library.” If tracks exist, it navigates to `/editor`.
+
+* Added the authenticated `/editor` route and a first editor page that loads tracks from the existing library, lets the user select a track, and provides pagination when the library contains more than one page. No backend route or API contract was changed.
+
+* At this initial stage, waveform display and audio-editing operations had not yet been implemented; those were added in the subsequent work below.
+
+* Files changed:
+
+  - `frontend-starter/src/app/routes.ts`
+  - `frontend-starter/src/app/components/tracks-page/tracks-page.ts`
+  - `frontend-starter/src/app/components/tracks-page/tracks-page.html`
+  - `frontend-starter/src/app/components/tracks-page/tracks-page.spec.ts`
+  - `frontend-starter/src/app/components/audio-editor/audio-editor.ts`
+  - `frontend-starter/src/app/components/audio-editor/audio-editor.html`
+  - `frontend-starter/src/app/components/audio-editor/audio-editor.css`
+  - `frontend-starter/src/app/components/audio-editor/audio-editor.spec.ts`
+
+* Added tests for empty-library feedback, navigation when audio exists, and selecting a library track.
+
+* Verification performed:
+
+  - `npm test` passed in `frontend-starter` (**13 tests passed**);
+  - `npm run build` completed successfully.
+
+* Browser verification has not yet been performed manually.
+
+**Waveform display, playback, and seeking**
+------------------------------------------
+
+* Extended the editor so selecting a library track fetches its audio through the existing authenticated `TrackService.audio(id)` endpoint. The Blob is exposed to the audio player through an ObjectURL and decoded with the browser's Web Audio API to render a waveform.
+
+* Added playback and pause controls, a Stop action that resets playback to the beginning, current-time/duration display, and waveform seeking. Clicking the waveform seeks to that position and starts playback if paused; if playback is already active, it continues from the selected position. Keyboard seeking is also supported.
+
+* Added handling for loading, decoding, and playback errors, plus cleanup of the ObjectURL and audio context. No backend route or API contract was changed.
+
+* Files changed:
+
+  - `frontend-starter/src/app/components/audio-editor/audio-editor.ts`
+  - `frontend-starter/src/app/components/audio-editor/audio-editor.html`
+  - `frontend-starter/src/app/components/audio-editor/audio-editor.css`
+  - `frontend-starter/src/app/components/audio-editor/audio-editor.spec.ts`
+
+* Added frontend tests for authenticated audio loading, waveform rendering, paused and active seeking, stop/reset behavior, and ObjectURL cleanup.
+
+* Verification performed:
+
+  - `npm test` passed in `frontend-starter` (**14 tests passed**);
+  - `npm run build` completed successfully.
+
+* Manual browser verification remains outstanding, including playback and seek interaction with a real audio file and browser support for audio decoding.
+
+**Log -> 30/11/2026**
+--------------------
+
+**Master and selected-range dB gain**
+------------------------------------
+
+* Added an “Entire track” dB slider at the top-right of the waveform panel. Changing it adjusts playback gain for the whole track and redraws waveform peaks to reflect the gain.
+
+* Added drag-to-select for a time range. Selecting a range does not seek or resume playback. Right-clicking the selection opens a small gain editor; applying a dB value changes playback gain only in that time range and visibly redraws its waveform. The master and range settings are combined during playback, with short gain ramps at range boundaries.
+
+* The selected range now retains and visibly displays its applied dB adjustment, and reopening its editor starts from that saved value rather than resetting to 0 dB.
+
+* Gain edits are non-destructive: they affect playback and waveform display in the editor only; the original library audio file is not modified or uploaded. No backend route or API contract was changed.
+
+* Files changed:
+
+  - `frontend-starter/src/app/components/audio-editor/audio-editor.ts`
+  - `frontend-starter/src/app/components/audio-editor/audio-editor.html`
+  - `frontend-starter/src/app/components/audio-editor/audio-editor.css`
+  - `frontend-starter/src/app/components/audio-editor/audio-editor.spec.ts`
+  - `RAPPORT_IA_MODELE.md`
+
+* Added tests covering no-playback range selection, opening/applying/reopening the range gain editor with its saved value, visible waveform amplitude changes, and Web Audio gain scheduling. Existing editor tests continue to cover seeking and playback.
+
+* Verification performed:
+
+  - `npm test` passed in `frontend-starter` (**15 tests passed**);
+  - `npm run build` completed successfully.
+
+* Manual browser verification is still required with a real library track, including checking master gain, right-click range editing, and playback across gain-range boundaries.
+
+**Log -> 01/12/2026**
+--------------------
+
+**Selected-range fade in and fade out**
+--------------------------------------
+
+* Added Fade in and Fade out checkboxes to the existing right-click selected-range editor. Each fade spans the selected interval; if both are enabled, fade-in occupies the first half and fade-out the second half.
+
+* The fade envelope is applied only to the selected time range and composes with its dB adjustment and the master track gain. Playback gain automation and waveform peak rendering both reflect the fades. The selected range retains its fade settings when the context menu is reopened, and edits remain non-destructive to the stored library audio.
+
+* Files changed:
+
+  - `frontend-starter/src/app/components/audio-editor/audio-editor.ts`
+  - `frontend-starter/src/app/components/audio-editor/audio-editor.html`
+  - `frontend-starter/src/app/components/audio-editor/audio-editor.css`
+  - `frontend-starter/src/app/components/audio-editor/audio-editor.spec.ts`
+  - `RAPPORT_IA_MODELE.md`
+
+* Updated editor tests to verify fade selection and persistence, waveform amplitude changes across the fade, Web Audio gain automation, and that selecting an area does not begin playback.
+
+* Verification performed:
+
+  - `npm test` passed in `frontend-starter` (**15 tests passed**);
+  - `npm run build` completed successfully.
+
+* Manual browser verification remains outstanding with a real track, especially listening across fade boundaries and confirming right-click editing in the target browser.
+
+**Log -> 01/12/2026**
+--------------------
+
+**Selection dismissal and reversible audio edits**
+--------------------------------------------------
+
+* Added left-click dismissal for the current waveform range when clicking elsewhere in the page. Clicks on the waveform and inside its range-effects menu preserve the selection so seeking and editing still work.
+
+* Added three editor controls: **Revert all changes** returns master and range gain/fade settings to neutral; **Undo last change** walks back committed edits one by one; and **Redo last undo** reapplies undone edits. Reset-all is itself undoable, and a new edit clears the redo history. Master-slider gestures are recorded as one change, while each applied range-effects update is a separate change.
+
+* The edit history is local to the currently loaded track and is cleared when switching tracks. Changes remain playback-only and do not modify the source audio in the library.
+
+* Files changed:
+
+  - `frontend-starter/src/app/components/audio-editor/audio-editor.ts`
+  - `frontend-starter/src/app/components/audio-editor/audio-editor.html`
+  - `frontend-starter/src/app/components/audio-editor/audio-editor.css`
+  - `frontend-starter/src/app/components/audio-editor/audio-editor.spec.ts`
+  - `RAPPORT_IA_MODELE.md`
+
+* Updated editor tests to verify outside-click deselection, preserving selection within the range menu, undo/redo, and undoing/redoing the reset-all action.
+
+* Verification performed:
+
+  - `npm test` passed in `frontend-starter` (**15 tests passed**);
+  - `npm run build` completed successfully.
+
+* Manual browser verification remains necessary for mouse selection behavior and repeated undo/redo using actual track playback.
+
+* Follow-up visibility adjustment: moved the three history buttons directly below the library selector so they are visible as soon as the library loads, even before a track is selected, while its audio is loading, or if waveform decoding fails. They remain disabled when there are no edits to operate on. Added a UI test that asserts all three labels appear before track selection.
+
+**Selected-range playback**
+--------------------------
+
+* Made the editor’s Play control selection-aware. When a waveform range is selected, Play starts at its beginning and pauses at its end; Play/Pause can pause and resume within that range. The UI labels the action as **Play selection** or **Resume selection** as appropriate. With no selection, existing full-track playback behavior is unchanged.
+
+* The active playback boundary is held separately from the visible selection, so clicking elsewhere to dismiss the selection does not cause playback to run past the selected range. Playback still uses the original library file without modifying it.
+
+* Files changed:
+
+  - `frontend-starter/src/app/components/audio-editor/audio-editor.ts`
+  - `frontend-starter/src/app/components/audio-editor/audio-editor.html`
+  - `frontend-starter/src/app/components/audio-editor/audio-editor.spec.ts`
+  - `RAPPORT_IA_MODELE.md`
+
+* Added a test verifying playback begins at the selected start, continues before the endpoint, then pauses and clamps exactly at the selected end.
+
+* Verification performed:
+
+  - `npm test` passed in `frontend-starter` (**16 tests passed**);
+  - `npm run build` completed successfully.
+
+* Manual verification with an actual audio file remains outstanding.
+
+**Selected-section progress and replay**
+---------------------------------------
+
+* Changed waveform playback progress coloring to begin at the selected section’s start and advance only through that section, rather than coloring from the beginning of the whole track. When playback reaches the end, the selected section remains highlighted and the Play section button remains available.
+
+* Clicking Play section again after completion restarts at the selected section’s beginning. The section button no longer clears the selection when clicked; other outside clicks still dismiss it.
+
+* Updated the existing selected-range playback test to assert progress color boundaries and repeat playback from the section start after it has completed.
+
+* Verification performed:
+
+  - `npm test` passed in `frontend-starter` (**16 tests passed**);
+  - `npm run build` completed successfully.
+
+* Manual listening verification with a real library track remains outstanding.
+
+**Waveform clicks constrained to the active section**
+-----------------------------------------------------
+
+* During selected-section playback, clicking before the section now seeks to its start, while clicking at or beyond its end clamps to the end and pauses playback. Clicks within the active section continue to seek normally, so waveform clicks can no longer clear the section boundary and continue playback through the rest of the track.
+
+* Added coverage for both boundary clicks while a section is playing. No API or source-audio changes were made.
+
+* Verification performed:
+
+  - Audio editor tests passed (**5 tests**);
+  - `npm run build` completed successfully.
+
+**Movable selected-range effects panel**
+---------------------------------------
+
+* Added a draggable header to the selected-range effects panel. Dragging the header repositions the panel within the browser viewport while leaving its gain and fade controls interactive. The panel remains positioned at the right-click location when first opened.
+
+* Added an editor test that drags the panel to a new position and verifies its rendered coordinates.
+
+* Verification performed:
+
+  - Audio editor tests passed (**5 tests**);
+  - `npm run build` completed successfully.
+
+**Manual waveform seeking without autoplay**
+--------------------------------------------
+
+* Changed waveform clicks and keyboard seeking so they only update the playback position when audio is paused. Playback now starts only when the Play control is pressed; if playback is already active, seeking continues from the new position. Updated the editor note to make this behavior explicit.
+
+* Updated the audio editor test to verify that seeking while paused does not call `play()`, that pressing Play starts from the chosen time, and that seeking during playback continues without a second play request.
+
+* Verification performed:
+
+  - Audio editor tests passed (**5 tests**);
+  - `npm run build` completed successfully.
+
+**Selected-range effects panel drag fix**
+----------------------------------------
+
+* Changed panel dragging to start from its header and track pointer movement and release at the document level. This keeps the panel moving when the pointer leaves the header during a drag; movement is constrained to the viewport, and pointer cancellation also ends the drag.
+
+* Updated the drag test to dispatch pointer events through the header and document, verifying the panel position changes and drag state clears on release.
+
+* Verification performed:
+
+  - Focused audio editor tests passed (**5 tests**);
+  - Full frontend test suite passed (**16 tests**);
+  - `npm run build` completed successfully;
+  - `git diff --check` completed without errors.
+
+* Manual drag verification in a browser remains outstanding.

@@ -1,0 +1,232 @@
+<section class="editor-page">
+  <div class="hero">
+    <p class="eyebrow">AUDIO WORKSPACE</p>
+    <h1>Audio editor</h1>
+    <p>Choose a track from your library to begin.</p>
+  </div>
+
+  <article class="card">
+    <a routerLink="/tracks">← Back to my library</a>
+    <h2>Select an audio file</h2>
+    <audio
+      #audioPlayer
+      [src]="audioUrl() || null"
+      preload="metadata"
+      hidden
+      (loadedmetadata)="onMetadataLoaded($event)"
+      (timeupdate)="onTimeUpdate($event)"
+      (play)="onPlay()"
+      (pause)="onPause()"
+      (ended)="onEnded()"
+      (error)="onAudioError()"
+    ></audio>
+
+    @if (loading()) {
+      <p role="status">Loading your library…</p>
+    }
+    @if (error()) {
+      <p class="error" role="alert">{{ error() }}</p>
+    }
+    @if (emptyLibrary() && !loading() && !error()) {
+      <p class="error" role="alert">
+        No audio files detected. Please add one to your library.
+      </p>
+    }
+    @if (tracks().length > 0) {
+      <label for="library-track">Audio file from your library</label>
+      <select id="library-track" [value]="selectedTrackId()" (change)="selectTrack($event)">
+        <option value="">Choose a track…</option>
+        @for (track of tracks(); track track.id) {
+          <option [value]="track.id">{{ track.title }} — {{ track.originalName }}</option>
+        }
+      </select>
+
+      <div class="editing-history" aria-label="Audio edit history">
+        <button type="button" (click)="resetAllEdits()" [disabled]="!hasAudioEdits()">
+          Revert all changes
+        </button>
+        <button type="button" (click)="undo()" [disabled]="!canUndo()">
+          Undo last change
+        </button>
+        <button type="button" (click)="redo()" [disabled]="!canRedo()">
+          Redo last undo
+        </button>
+      </div>
+
+      @if (selectedTrack(); as track) {
+        <p class="selection" role="status">
+          Selected: <strong>{{ track.title }}</strong> ({{ track.originalName }})
+        </p>
+
+        @if (audioLoading()) {
+          <p role="status">Loading audio…</p>
+        }
+        @if (audioError()) {
+          <p class="error" role="alert">{{ audioError() }}</p>
+        }
+        @if (audioUrl()) {
+          <section class="waveform-panel" aria-label="Audio waveform and playback">
+            <div class="waveform-heading">
+              <h3>Waveform</h3>
+              <label class="master-gain" for="master-gain">
+                <span>Entire track</span>
+                <input
+                  id="master-gain"
+                  type="range"
+                  min="-24"
+                  max="12"
+                  step="1"
+                  [value]="masterDb()"
+                  [attr.aria-valuetext]="formatDb(masterDb())"
+                  (pointerdown)="beginMasterDbChange()"
+                  (pointercancel)="commitMasterDbChange()"
+                  (input)="updateMasterDb($event)"
+                  (change)="commitMasterDbChange()"
+                />
+                <output for="master-gain">{{ formatDb(masterDb()) }}</output>
+              </label>
+            </div>
+            @if (waveformLoading()) {
+              <p role="status">Building waveform…</p>
+            }
+            @if (waveformPeaks().length > 0) {
+              <canvas
+                #waveformCanvas
+                class="waveform"
+                role="slider"
+                tabindex="0"
+                aria-label="Audio timeline. Click to seek, drag to select a range, or use the arrow keys to seek."
+                aria-valuemin="0"
+                [attr.aria-valuemax]="duration()"
+                [attr.aria-valuenow]="currentTime()"
+                [attr.aria-valuetext]="formatTime(currentTime()) + ' of ' + formatTime(duration())"
+                (click)="seekFromWaveform($event)"
+                (keydown)="seekWithKeyboard($event)"
+                (pointerdown)="startRangeSelection($event)"
+                (pointermove)="updateRangeSelection($event)"
+                (pointerup)="finishRangeSelection($event)"
+                (pointercancel)="cancelRangeSelection()"
+                (contextmenu)="openRangeEditor($event)"
+              ></canvas>
+              <div class="timeline-labels" aria-hidden="true">
+                <span>{{ formatTime(currentTime()) }}</span>
+                <span>{{ formatTime(duration()) }}</span>
+              </div>
+              @if (selectedRange(); as range) {
+                <p class="range-gain-status" role="status">
+                  Selected range adjustment: <strong>{{ formatDb(range.db) }}</strong>
+                  @if (range.fadeIn) { <span> · Fade in</span> }
+                  @if (range.fadeOut) { <span> · Fade out</span> }
+                  <span> · Play section: {{ formatTime(range.start) }}–{{ formatTime(range.end) }}</span>
+                </p>
+              }
+            }
+            @if (waveformError()) {
+              <p class="error" role="alert">{{ waveformError() }}</p>
+            }
+
+            <div class="playback-controls">
+              <button
+                type="button"
+                class="play-section"
+                (click)="togglePlayback()"
+                [disabled]="audioLoading() || waveformLoading()"
+              >
+                {{
+                  isPlaying()
+                    ? 'Pause'
+                    : playbackRange()
+                      ? 'Resume section'
+                      : selectedRange()
+                        ? 'Play section'
+                        : 'Play'
+                }}
+              </button>
+              <button type="button" (click)="stop()" [disabled]="!audioUrl()">
+                Stop
+              </button>
+            </div>
+            @if (playbackError()) {
+              <p class="error" role="alert">{{ playbackError() }}</p>
+            }
+            @if (rangeEditorPosition(); as position) {
+              <form
+                class="range-gain-menu"
+                role="dialog"
+                aria-label="Selected range audio effects"
+                [style.left.px]="position.left"
+                [style.top.px]="position.top"
+                (click)="$event.stopPropagation()"
+                (submit)="$event.preventDefault(); applyRangeEffects()"
+                (keydown.escape)="closeRangeEditor()"
+              >
+                <div
+                  class="range-gain-menu-header"
+                  [class.dragging]="isRangeEditorDragging()"
+                  (pointerdown)="startRangeEditorDrag($event)"
+                >
+                  <h4>Selected range effects</h4>
+                  <span aria-hidden="true">Drag to move</span>
+                </div>
+                <p>{{ formatTime(selectedRange()?.start ?? 0) }}–{{ formatTime(selectedRange()?.end ?? 0) }}</p>
+                <label for="range-gain">Gain: {{ formatDb(rangeDbDraft()) }}</label>
+                <input
+                  id="range-gain"
+                  type="range"
+                  min="-24"
+                  max="12"
+                  step="1"
+                  [value]="rangeDbDraft()"
+                  [attr.aria-valuetext]="formatDb(rangeDbDraft())"
+                  (input)="updateRangeDb($event)"
+                />
+                <label class="range-effect-option">
+                  <input
+                    id="range-fade-in"
+                    type="checkbox"
+                    [checked]="rangeFadeInDraft()"
+                    (change)="updateRangeFadeIn($event)"
+                  />
+                  Fade in across selected range
+                </label>
+                <label class="range-effect-option">
+                  <input
+                    id="range-fade-out"
+                    type="checkbox"
+                    [checked]="rangeFadeOutDraft()"
+                    (change)="updateRangeFadeOut($event)"
+                  />
+                  Fade out across selected range
+                </label>
+                <div class="range-gain-actions">
+                  <button type="submit">Apply effects</button>
+                  <button type="button" (click)="closeRangeEditor()">Cancel</button>
+                </div>
+              </form>
+            }
+          </section>
+        }
+      }
+
+      @if (pages() > 1) {
+        <div class="pager">
+          <button type="button" (click)="load(page() - 1)" [disabled]="page() <= 1 || loading()">
+            Previous
+          </button>
+          <span>Page {{ page() }} / {{ pages() }}</span>
+          <button type="button" (click)="load(page() + 1)" [disabled]="page() >= pages() || loading()">
+            Next
+          </button>
+        </div>
+      }
+    }
+
+    <p class="note">
+      Click the waveform to set the playback position; press Play to start. Seeking while playing
+      continues from the new position. Dragging selects a range without changing playback. Right-click a
+      selection to adjust gain or apply fades. Fades span the selected area; when both are enabled,
+      the fade-in uses the first half and the fade-out the second half. These effects change playback
+      in this editor and do not alter the library’s original audio file.
+    </p>
+  </article>
+</section>
