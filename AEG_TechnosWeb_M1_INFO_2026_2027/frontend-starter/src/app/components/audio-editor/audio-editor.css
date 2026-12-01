@@ -19,6 +19,40 @@
   margin-bottom: 0;
 }
 
+.editor-topbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.gesture-mode-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 0.55rem 0.95rem;
+  border-radius: 999px;
+  background: linear-gradient(135deg, #1d755e, #0f4c3a);
+  color: #ffffff;
+  font-weight: 600;
+  font-size: 0.9rem;
+  text-decoration: none;
+  box-shadow: 0 4px 12px rgba(29, 117, 94, 0.25);
+  transition: transform 0.15s ease, box-shadow 0.15s ease;
+}
+
+.gesture-mode-btn:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 6px 16px rgba(29, 117, 94, 0.35);
+}
+
+.rock-toggle.active {
+  background: linear-gradient(135deg, #d84315, #ff6d00);
+  color: #ffffff;
+  border-color: #bf360c;
+}
+
 select {
   width: 100%;
   padding: 0.75rem;

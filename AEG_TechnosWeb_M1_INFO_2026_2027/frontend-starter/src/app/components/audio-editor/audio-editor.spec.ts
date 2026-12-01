@@ -469,7 +469,7 @@ describe('AudioEditorComponent', () => {
     );
     expect(scheduledValues.some((value) => Math.abs(value - 1) < 0.001)).toBe(true);
     expect(scheduledValues).toContain(0);
-    expect(MockAudioContext.instances[0].gain.linearRampToValueAtTime).toHaveBeenCalledTimes(4);
+    expect(MockAudioContext.instances[0].gain.linearRampToValueAtTime).toHaveBeenCalledTimes(3);
 
     expect(component.canUndo()).toBe(true);
     component.undo();

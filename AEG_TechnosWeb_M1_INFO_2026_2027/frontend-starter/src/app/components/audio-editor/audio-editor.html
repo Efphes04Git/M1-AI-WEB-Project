@@ -6,7 +6,16 @@
   </div>
 
   <article class="card">
-    <a routerLink="/tracks">← Back to my library</a>
+    <div class="editor-topbar">
+      <a routerLink="/tracks">← Back to my library</a>
+      <a
+        class="gesture-mode-btn"
+        routerLink="/editor/gestures"
+        [queryParams]="selectedTrackId() ? { trackId: selectedTrackId() } : null"
+      >
+        ✋ Contrôle gestuel (MediaPipe)
+      </a>
+    </div>
     <h2>Select an audio file</h2>
     <audio
       #audioPlayer
@@ -144,6 +153,16 @@
               </button>
               <button type="button" (click)="stop()" [disabled]="!audioUrl()">
                 Stop
+              </button>
+              <button
+                type="button"
+                class="rock-toggle"
+                [class.active]="rockDistortion()"
+                [attr.aria-pressed]="rockDistortion()"
+                (click)="toggleRockDistortion()"
+                [disabled]="!audioUrl()"
+              >
+                🤘 Rock Distortion: {{ rockDistortion() ? 'ON' : 'OFF' }}
               </button>
             </div>
             @if (playbackError()) {

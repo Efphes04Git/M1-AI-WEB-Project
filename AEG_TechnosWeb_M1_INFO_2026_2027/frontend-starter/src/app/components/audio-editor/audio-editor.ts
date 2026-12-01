@@ -1,6 +1,7 @@
 import {
   Component,
   computed,
+  DestroyRef,
   ElementRef,
   HostListener,
   inject,
@@ -8,35 +9,31 @@ import {
   signal,
   ViewChild,
 } from '@angular/core';
-import { RouterLink } from '@angular/router';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { ActivatedRoute, RouterLink } from '@angular/router';
+import {
+  buildGainAutomationEvents,
+  createDistortionCurve,
+  extractWaveformPeaks,
+  gainDbAt,
+  linearGainAt,
+  mergeGainRange,
+} from '../../shared/audio/audio-automation';
+import {
+  AudioEditsSnapshot,
+  cloneGainRanges,
+  GainRange,
+  MAX_GAIN_DB,
+  MIN_GAIN_DB,
+  PlaybackRange,
+  TRACKS_PER_PAGE,
+  WAVEFORM_HEIGHT,
+  WaveformDrag,
+} from '../../shared/audio/audio-editor.models';
+import { renderWaveformCanvas } from '../../shared/audio/audio-waveform-renderer';
 import { Track } from '../../shared/models/track.model';
 import { TrackService } from '../../shared/services/track.service';
 import { apiErrorMessage } from '../../shared/utils/api-error';
-
-const TRACKS_PER_PAGE = 20;
-const WAVEFORM_SAMPLE_COUNT = 1000;
-const WAVEFORM_HEIGHT = 160;
-const MIN_GAIN_DB = -24;
-const MAX_GAIN_DB = 12;
-
-interface GainRange {
-  start: number;
-  end: number;
-  db: number;
-  fadeIn: { start: number; end: number } | null;
-  fadeOut: { start: number; end: number } | null;
-}
-
-interface GainAutomationEvent {
-  time: number;
-  value: number;
-  type: 'set' | 'ramp';
-}
-
-interface AudioEditsSnapshot {
-  masterDb: number;
-  gainRanges: GainRange[];
-}
 
 interface RangeEditorDrag {
   pointerId: number;
@@ -46,11 +43,6 @@ interface RangeEditorDrag {
   menuHeight: number;
 }
 
-interface WaveformDrag {
-  startX: number;
-  currentX: number;
-}
-
 @Component({
   imports: [RouterLink],
   templateUrl: './audio-editor.html',
@@ -58,20 +50,41 @@ interface WaveformDrag {
 })
 export class AudioEditorComponent implements OnDestroy {
   private readonly service = inject(TrackService);
+  private readonly destroyRef = inject(DestroyRef);
+  private readonly route = inject(ActivatedRoute);
   private audioLoadVersion = 0;
+  private libraryLoadVersion = 0;
   private audioObjectUrl = '';
   private waveformCanvas?: HTMLCanvasElement;
+  private waveformResizeObserver?: ResizeObserver;
   private audioContext?: AudioContext;
   private mediaSource?: MediaElementAudioSourceNode;
+  private distortionNode?: WaveShaperNode;
   private masterGain?: GainNode;
   private waveformDrag?: WaveformDrag;
   private ignoreNextWaveformClick = false;
   private masterDbEditStart?: AudioEditsSnapshot;
   private rangeEditorDrag?: RangeEditorDrag;
+  private initialTrackId = '';
+
+  private readonly handleDocumentPointerMove = (event: PointerEvent): void => {
+    this.moveRangeEditor(event);
+  };
+  private readonly handleDocumentPointerUp = (event: PointerEvent): void => {
+    this.endRangeEditorDrag(event);
+  };
+  private readonly handleDocumentPointerCancel = (event: PointerEvent): void => {
+    this.cancelRangeEditorDrag(event);
+  };
 
   @ViewChild('waveformCanvas')
   set waveformCanvasRef(ref: ElementRef<HTMLCanvasElement> | undefined) {
+    this.waveformResizeObserver?.disconnect();
     this.waveformCanvas = ref?.nativeElement;
+    if (this.waveformCanvas && typeof ResizeObserver !== 'undefined') {
+      this.waveformResizeObserver = new ResizeObserver(() => this.drawWaveform());
+      this.waveformResizeObserver.observe(this.waveformCanvas);
+    }
     this.drawWaveform();
   }
 
@@ -94,6 +107,7 @@ export class AudioEditorComponent implements OnDestroy {
   readonly waveformPeaks = signal<number[]>([]);
   readonly gainRanges = signal<GainRange[]>([]);
   readonly masterDb = signal(0);
+  readonly rockDistortion = signal(false);
   readonly selectedRange = signal<GainRange | null>(null);
   readonly rangeDbDraft = signal(0);
   readonly rangeFadeInDraft = signal(false);
@@ -105,10 +119,10 @@ export class AudioEditorComponent implements OnDestroy {
   readonly canUndo = computed(() => this.undoHistory().length > 0);
   readonly canRedo = computed(() => this.redoHistory().length > 0);
   readonly hasAudioEdits = computed(
-    () => this.masterDb() !== 0 || this.gainRanges().length > 0,
+    () => this.masterDb() !== 0 || this.gainRanges().length > 0 || this.rockDistortion(),
   );
   readonly isPlaying = signal(false);
-  readonly playbackRange = signal<{ start: number; end: number } | null>(null);
+  readonly playbackRange = signal<PlaybackRange | null>(null);
   readonly currentTime = signal(0);
   readonly duration = signal(0);
   readonly playbackPercent = computed(() =>
@@ -116,14 +130,19 @@ export class AudioEditorComponent implements OnDestroy {
   );
 
   constructor() {
+    this.initialTrackId = this.route.snapshot?.queryParamMap?.get('trackId') ?? '';
     this.load();
   }
 
   ngOnDestroy(): void {
     this.audioLoadVersion++;
+    this.libraryLoadVersion++;
+    this.detachRangeDragListeners();
+    this.waveformResizeObserver?.disconnect();
     this.stop();
     this.releaseAudioUrl();
     this.mediaSource?.disconnect();
+    this.distortionNode?.disconnect();
     this.masterGain?.disconnect();
     if (this.audioContext && this.audioContext.state !== 'closed') {
       void this.audioContext.close().catch((error: unknown) => {
@@ -133,33 +152,49 @@ export class AudioEditorComponent implements OnDestroy {
   }
 
   load(page = this.page()): void {
+    const loadVersion = ++this.libraryLoadVersion;
     this.clearAudio();
     this.page.set(Math.max(1, page));
     this.loading.set(true);
     this.emptyLibrary.set(false);
     this.error.set('');
 
-    this.service.list(this.page(), TRACKS_PER_PAGE).subscribe({
-      next: (response) => {
-        this.pages.set(Math.max(1, response.pages));
-        if (this.page() > this.pages()) {
-          this.load(this.pages());
-          return;
-        }
+    this.service
+      .list(this.page(), TRACKS_PER_PAGE)
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: (response) => {
+          if (loadVersion !== this.libraryLoadVersion) {
+            return;
+          }
+          this.pages.set(Math.max(1, response.pages));
+          if (this.page() > this.pages()) {
+            this.load(this.pages());
+            return;
+          }
 
-        this.tracks.set(response.items);
-        this.emptyLibrary.set(response.total === 0);
-        this.selectedTrackId.set('');
-        this.loading.set(false);
-      },
-      error: (error: unknown) => {
-        console.error('[AudioEditor] Impossible de charger la bibliothèque', error);
-        this.loading.set(false);
-        this.error.set(
-          apiErrorMessage(error, 'Unable to load your audio library. Please try again.'),
-        );
-      },
-    });
+          this.tracks.set(response.items);
+          this.emptyLibrary.set(response.total === 0);
+          this.selectedTrackId.set('');
+          this.loading.set(false);
+
+          if (this.initialTrackId && response.items.some((t) => t.id === this.initialTrackId)) {
+            const targetId = this.initialTrackId;
+            this.initialTrackId = '';
+            this.selectTrackById(targetId);
+          }
+        },
+        error: (error: unknown) => {
+          if (loadVersion !== this.libraryLoadVersion) {
+            return;
+          }
+          console.error('[AudioEditor] Impossible de charger la bibliothèque', error);
+          this.loading.set(false);
+          this.error.set(
+            apiErrorMessage(error, 'Unable to load your audio library. Please try again.'),
+          );
+        },
+      });
   }
 
   selectTrack(event: Event): void {
@@ -179,29 +214,32 @@ export class AudioEditorComponent implements OnDestroy {
     this.audioLoading.set(true);
     this.audioError.set('');
 
-    this.service.audio(trackId).subscribe({
-      next: (blob) => {
-        if (requestVersion !== this.audioLoadVersion) {
-          return;
-        }
+    this.service
+      .audio(trackId)
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: (blob) => {
+          if (requestVersion !== this.audioLoadVersion) {
+            return;
+          }
 
-        this.audioObjectUrl = URL.createObjectURL(blob);
-        this.audioUrl.set(this.audioObjectUrl);
-        this.audioLoading.set(false);
-        this.waveformLoading.set(true);
-        void this.createWaveform(blob, requestVersion);
-      },
-      error: (error: unknown) => {
-        if (requestVersion !== this.audioLoadVersion) {
-          return;
-        }
-        console.error('[AudioEditor] Impossible de charger la piste', error);
-        this.audioLoading.set(false);
-        this.audioError.set(
-          apiErrorMessage(error, 'Unable to load this audio file. Please try again.'),
-        );
-      },
-    });
+          this.audioObjectUrl = URL.createObjectURL(blob);
+          this.audioUrl.set(this.audioObjectUrl);
+          this.audioLoading.set(false);
+          this.waveformLoading.set(true);
+          void this.createWaveform(blob, requestVersion);
+        },
+        error: (error: unknown) => {
+          if (requestVersion !== this.audioLoadVersion) {
+            return;
+          }
+          console.error('[AudioEditor] Impossible de charger la piste', error);
+          this.audioLoading.set(false);
+          this.audioError.set(
+            apiErrorMessage(error, 'Unable to load this audio file. Please try again.'),
+          );
+        },
+      });
   }
 
   async play(): Promise<void> {
@@ -304,6 +342,7 @@ export class AudioEditorComponent implements OnDestroy {
     this.isPlaying.set(false);
     this.playbackRange.set(null);
     this.currentTime.set(this.duration());
+    this.drawWaveform();
   }
 
   onAudioError(): void {
@@ -418,7 +457,7 @@ export class AudioEditorComponent implements OnDestroy {
     this.selectedRange.set({
       start,
       end,
-      db: this.gainDbAt(midpoint) - this.masterDb(),
+      db: gainDbAt(midpoint, this.masterDb(), this.gainRanges()) - this.masterDb(),
       fadeIn: activeRange?.fadeIn ?? null,
       fadeOut: activeRange?.fadeOut ?? null,
     });
@@ -465,9 +504,9 @@ export class AudioEditorComponent implements OnDestroy {
       menuHeight: bounds.height,
     };
     this.isRangeEditorDragging.set(true);
+    this.attachRangeDragListeners();
   }
 
-  @HostListener('document:pointermove', ['$event'])
   moveRangeEditor(event: PointerEvent): void {
     const drag = this.rangeEditorDrag;
     if (!drag || drag.pointerId !== event.pointerId) {
@@ -483,7 +522,6 @@ export class AudioEditorComponent implements OnDestroy {
     });
   }
 
-  @HostListener('document:pointerup', ['$event'])
   endRangeEditorDrag(event: PointerEvent): void {
     if (this.rangeEditorDrag?.pointerId !== event.pointerId) {
       return;
@@ -491,11 +529,39 @@ export class AudioEditorComponent implements OnDestroy {
     event.stopPropagation();
     this.rangeEditorDrag = undefined;
     this.isRangeEditorDragging.set(false);
+    this.detachRangeDragListeners();
   }
 
-  @HostListener('document:pointercancel', ['$event'])
   cancelRangeEditorDrag(event: PointerEvent): void {
     this.endRangeEditorDrag(event);
+  }
+
+  private attachRangeDragListeners(): void {
+    document.addEventListener('pointermove', this.handleDocumentPointerMove);
+    document.addEventListener('pointerup', this.handleDocumentPointerUp);
+    document.addEventListener('pointercancel', this.handleDocumentPointerCancel);
+  }
+
+  private detachRangeDragListeners(): void {
+    document.removeEventListener('pointermove', this.handleDocumentPointerMove);
+    document.removeEventListener('pointerup', this.handleDocumentPointerUp);
+    document.removeEventListener('pointercancel', this.handleDocumentPointerCancel);
+  }
+
+  toggleRockDistortion(): void {
+    this.setRockDistortion(!this.rockDistortion());
+  }
+
+  setRockDistortion(enabled: boolean): void {
+    this.commitMasterDbChange();
+    if (this.rockDistortion() === enabled) {
+      return;
+    }
+    const before = this.captureEdits();
+    this.rockDistortion.set(enabled);
+    this.syncDistortionNode();
+    this.recordEdit(before);
+    this.drawWaveform();
   }
 
   updateMasterDb(event: Event): void {
@@ -572,29 +638,14 @@ export class AudioEditorComponent implements OnDestroy {
         ? { start: fadeOutStart, end: selection.end }
         : null,
     };
-    const preservedRanges = this.gainRanges().flatMap((range) => {
-      if (range.end <= replacement.start || range.start >= replacement.end) {
-        return [range];
-      }
-      const preserved: GainRange[] = [];
-      if (range.start < replacement.start) {
-        preserved.push({ ...range, end: replacement.start });
-      }
-      if (range.end > replacement.end) {
-        preserved.push({ ...range, start: replacement.end });
-      }
-      return preserved;
-    });
 
-    if (replacement.db !== 0 || replacement.fadeIn || replacement.fadeOut) {
-      preservedRanges.push(replacement);
-    }
-    this.gainRanges.set(preservedRanges.sort((a, b) => a.start - b.start));
+    this.gainRanges.set(mergeGainRange(this.gainRanges(), replacement));
     this.selectedRange.set(replacement);
     this.rangeDbDraft.set(replacement.db);
     this.rangeFadeInDraft.set(replacement.fadeIn !== null);
     this.rangeFadeOutDraft.set(replacement.fadeOut !== null);
     this.rangeEditorPosition.set(null);
+    this.detachRangeDragListeners();
     this.recordEdit(before);
     this.drawWaveform();
     if (this.isPlaying()) {
@@ -606,6 +657,7 @@ export class AudioEditorComponent implements OnDestroy {
     this.rangeEditorPosition.set(null);
     this.rangeEditorDrag = undefined;
     this.isRangeEditorDragging.set(false);
+    this.detachRangeDragListeners();
   }
 
   resetAllEdits(): void {
@@ -616,9 +668,12 @@ export class AudioEditorComponent implements OnDestroy {
     const before = this.captureEdits();
     this.masterDb.set(0);
     this.gainRanges.set([]);
+    this.rockDistortion.set(false);
+    this.syncDistortionNode();
     this.recordEdit(before);
     this.syncSelectedRangeEffects();
     this.rangeEditorPosition.set(null);
+    this.detachRangeDragListeners();
     this.drawWaveform();
     if (this.isPlaying()) {
       this.scheduleGainAutomation();
@@ -725,9 +780,11 @@ export class AudioEditorComponent implements OnDestroy {
       }
 
       this.duration.set(buffer.duration);
-      this.waveformPeaks.set(this.extractPeaks(buffer));
+      this.waveformPeaks.set(extractWaveformPeaks(buffer));
       this.gainRanges.set([]);
       this.masterDb.set(0);
+      this.rockDistortion.set(false);
+      this.syncDistortionNode();
       this.selectedRange.set(null);
       this.waveformLoading.set(false);
       this.drawWaveform();
@@ -742,130 +799,30 @@ export class AudioEditorComponent implements OnDestroy {
     }
   }
 
-  private extractPeaks(buffer: AudioBuffer): number[] {
-    const channelData = Array.from({ length: buffer.numberOfChannels }, (_, channel) =>
-      buffer.getChannelData(channel),
-    );
-    const samplesPerPeak = Math.max(1, Math.ceil(buffer.length / WAVEFORM_SAMPLE_COUNT));
-    const peaks: number[] = [];
-
-    for (let start = 0; start < buffer.length; start += samplesPerPeak) {
-      const end = Math.min(buffer.length, start + samplesPerPeak);
-      let peak = 0;
-      for (const channel of channelData) {
-        for (let sample = start; sample < end; sample++) {
-          peak = Math.max(peak, Math.abs(channel[sample]));
-        }
-      }
-      peaks.push(peak);
-    }
-
-    return peaks;
-  }
-
   private drawWaveform(): void {
     const canvas = this.waveformCanvas;
-    const peaks = this.waveformPeaks();
-    if (!canvas || peaks.length === 0) {
+    if (!canvas) {
       return;
     }
-
-    const bounds = canvas.getBoundingClientRect();
-    const cssWidth = Math.max(1, Math.floor(bounds.width));
-    const pixelRatio = window.devicePixelRatio || 1;
-    canvas.width = Math.floor(cssWidth * pixelRatio);
-    canvas.height = Math.floor(WAVEFORM_HEIGHT * pixelRatio);
-
-    const context = canvas.getContext('2d');
-    if (!context) {
-      return;
-    }
-
-    context.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0);
-    context.clearRect(0, 0, cssWidth, WAVEFORM_HEIGHT);
-    const midline = WAVEFORM_HEIGHT / 2;
-    const playedPeak = Math.floor(this.playbackPercent() * peaks.length / 100);
-    const barWidth = cssWidth / peaks.length;
-
-    const activeSelection = this.selectedRange();
-    const progressRange = this.playbackRange() ?? activeSelection;
-    peaks.forEach((peak, index) => {
-      const time = ((index + 0.5) / peaks.length) * this.duration();
-      const adjustedPeak = Math.min(1, peak * this.linearGainAt(time));
-      const height = Math.max(2, adjustedPeak * (WAVEFORM_HEIGHT * 0.9));
-      const isPlayed = progressRange
-        ? time >= progressRange.start && time < Math.min(progressRange.end, this.currentTime())
-        : index < playedPeak;
-      context.fillStyle = isPlayed ? '#f0a54b' : '#32836d';
-      context.fillRect(
-        index * barWidth,
-        midline - height / 2,
-        Math.max(1, barWidth * 0.72),
-        height,
-      );
+    renderWaveformCanvas(canvas, {
+      peaks: this.waveformPeaks(),
+      duration: this.duration(),
+      currentTime: this.currentTime(),
+      playbackPercent: this.playbackPercent(),
+      masterDb: this.masterDb(),
+      gainRanges: this.gainRanges(),
+      selectedRange: this.selectedRange(),
+      playbackRange: this.playbackRange(),
+      waveformDrag: this.waveformDrag,
+      rockDistortion: this.rockDistortion(),
     });
-
-    for (const range of this.gainRanges()) {
-      context.fillStyle = 'rgba(24, 91, 73, 0.08)';
-      context.fillRect(
-        (range.start / this.duration()) * cssWidth,
-        0,
-        ((range.end - range.start) / this.duration()) * cssWidth,
-        WAVEFORM_HEIGHT,
-      );
-    }
-    if (activeSelection) {
-      context.fillStyle = 'rgba(240, 165, 75, 0.22)';
-      context.fillRect(
-        (activeSelection.start / this.duration()) * cssWidth,
-        0,
-        ((activeSelection.end - activeSelection.start) / this.duration()) * cssWidth,
-        WAVEFORM_HEIGHT,
-      );
-    }
-    if (this.waveformDrag) {
-      const start = Math.min(this.waveformDrag.startX, this.waveformDrag.currentX);
-      const width = Math.abs(this.waveformDrag.currentX - this.waveformDrag.startX);
-      context.fillStyle = 'rgba(240, 165, 75, 0.22)';
-      context.fillRect(start, 0, width, WAVEFORM_HEIGHT);
-    }
-  }
-
-  private gainDbAt(time: number): number {
-    const range = this.gainRanges().find((item) => time >= item.start && time < item.end);
-    return this.masterDb() + (range?.db ?? 0);
-  }
-
-  private linearGainAt(time: number): number {
-    const range = this.gainRanges().find((item) => time >= item.start && time < item.end);
-    let fade = 1;
-    if (range?.fadeIn) {
-      fade *= Math.min(
-        1,
-        Math.max(0, (time - range.fadeIn.start) / (range.fadeIn.end - range.fadeIn.start)),
-      );
-    }
-    if (range?.fadeOut) {
-      fade *= Math.min(
-        1,
-        Math.max(0, (range.fadeOut.end - time) / (range.fadeOut.end - range.fadeOut.start)),
-      );
-    }
-    return this.dbToLinear(this.gainDbAt(time)) * fade;
-  }
-
-  private dbToLinear(db: number): number {
-    return Math.pow(10, db / 20);
   }
 
   private captureEdits(): AudioEditsSnapshot {
     return {
       masterDb: this.masterDb(),
-      gainRanges: this.gainRanges().map((range) => ({
-        ...range,
-        fadeIn: range.fadeIn ? { ...range.fadeIn } : null,
-        fadeOut: range.fadeOut ? { ...range.fadeOut } : null,
-      })),
+      gainRanges: cloneGainRanges(this.gainRanges()),
+      rockDistortion: this.rockDistortion(),
     };
   }
 
@@ -873,6 +830,7 @@ export class AudioEditorComponent implements OnDestroy {
     const after = this.captureEdits();
     if (
       before.masterDb === after.masterDb &&
+      before.rockDistortion === after.rockDistortion &&
       JSON.stringify(before.gainRanges) === JSON.stringify(after.gainRanges)
     ) {
       return;
@@ -883,13 +841,9 @@ export class AudioEditorComponent implements OnDestroy {
 
   private restoreEdits(snapshot: AudioEditsSnapshot): void {
     this.masterDb.set(snapshot.masterDb);
-    this.gainRanges.set(
-      snapshot.gainRanges.map((range) => ({
-        ...range,
-        fadeIn: range.fadeIn ? { ...range.fadeIn } : null,
-        fadeOut: range.fadeOut ? { ...range.fadeOut } : null,
-      })),
-    );
+    this.gainRanges.set(cloneGainRanges(snapshot.gainRanges));
+    this.rockDistortion.set(snapshot.rockDistortion);
+    this.syncDistortionNode();
     this.syncSelectedRangeEffects();
     this.drawWaveform();
     if (this.isPlaying()) {
@@ -929,8 +883,23 @@ export class AudioEditorComponent implements OnDestroy {
 
     this.mediaSource = this.audioContext.createMediaElementSource(player);
     this.masterGain = this.audioContext.createGain();
-    this.mediaSource.connect(this.masterGain);
+    if (typeof this.audioContext.createWaveShaper === 'function') {
+      this.distortionNode = this.audioContext.createWaveShaper();
+      this.distortionNode.oversample = '4x';
+      this.syncDistortionNode();
+      this.mediaSource.connect(this.distortionNode);
+      this.distortionNode.connect(this.masterGain);
+    } else {
+      this.mediaSource.connect(this.masterGain);
+    }
     this.masterGain.connect(this.audioContext.destination);
+  }
+
+  private syncDistortionNode(): void {
+    if (!this.distortionNode) {
+      return;
+    }
+    this.distortionNode.curve = this.rockDistortion() ? createDistortionCurve(70) : null;
   }
 
   private scheduleGainAutomation(): void {
@@ -944,63 +913,26 @@ export class AudioEditorComponent implements OnDestroy {
     const startTime = player.currentTime;
     const contextTime = context.currentTime;
     gain.cancelScheduledValues(contextTime);
-    gain.setValueAtTime(this.linearGainAt(startTime), contextTime);
+    gain.setValueAtTime(
+      linearGainAt(startTime, this.masterDb(), this.gainRanges()),
+      contextTime,
+    );
 
-    const events: GainAutomationEvent[] = [];
-    for (const range of this.gainRanges()) {
-      if (range.fadeIn) {
-        events.push(
-          { time: range.fadeIn.start, value: 0, type: 'set' },
-          {
-            time: range.fadeIn.end,
-            value: this.dbToLinear(this.masterDb() + range.db),
-            type: 'ramp',
-          },
-        );
-      }
-      if (range.fadeOut) {
-        events.push(
-          {
-            time: range.fadeOut.start,
-            value: this.dbToLinear(this.gainDbAt(range.fadeOut.start)),
-            type: 'ramp',
-          },
-          { time: range.fadeOut.end, value: 0, type: 'ramp' },
-        );
-      }
-      if (range.fadeIn || range.fadeOut) {
-        events.push({
-          time: range.end + 0.01,
-          value: this.dbToLinear(this.masterDb()),
-          type: 'ramp',
-        });
+    const events = buildGainAutomationEvents(
+      this.masterDb(),
+      this.gainRanges(),
+      startTime,
+      this.duration(),
+    );
+
+    for (const event of events) {
+      const scheduledTime = contextTime + (event.time - startTime);
+      if (event.type === 'set') {
+        gain.setValueAtTime(event.value, scheduledTime);
       } else {
-        events.push(
-          {
-            time: range.start + 0.01,
-            value: this.dbToLinear(this.gainDbAt(range.start)),
-            type: 'ramp',
-          },
-          {
-            time: range.end + 0.01,
-            value: this.dbToLinear(this.gainDbAt(range.end)),
-            type: 'ramp',
-          },
-        );
+        gain.linearRampToValueAtTime(event.value, scheduledTime);
       }
     }
-
-    events
-      .filter((event) => event.time > startTime && event.time <= this.duration() + 0.01)
-      .sort((a, b) => a.time - b.time)
-      .forEach((event) => {
-        const scheduledTime = contextTime + (event.time - startTime);
-        if (event.type === 'set') {
-          gain.setValueAtTime(event.value, scheduledTime);
-        } else {
-          gain.linearRampToValueAtTime(event.value, scheduledTime);
-        }
-      });
   }
 
   private audioPlayer(): HTMLAudioElement | null {
@@ -1021,6 +953,8 @@ export class AudioEditorComponent implements OnDestroy {
     this.waveformPeaks.set([]);
     this.gainRanges.set([]);
     this.masterDb.set(0);
+    this.rockDistortion.set(false);
+    this.syncDistortionNode();
     this.selectedRange.set(null);
     this.rangeDbDraft.set(0);
     this.rangeFadeInDraft.set(false);

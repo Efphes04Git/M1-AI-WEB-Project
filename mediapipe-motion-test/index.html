@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>MediaPipe Motion Tracker</title>
+    <link rel="stylesheet" href="/src/style.css" />
+  </head>
+  <body>
+    <div id="app">
+      <header class="app-header">
+        <h1>MediaPipe Hand Motion</h1>
+        <div id="status-banner" class="status-badge initializing">
+          <span class="status-indicator"></span>
+          <span id="status-text">Initialisation...</span>
+        </div>
+      </header>
+
+      <main class="main-content">
+        <div id="error-container" class="error-banner" style="display: none;">
+          <p id="error-text"></p>
+        </div>
+
+        <div class="video-container">
+          <video id="webcam" playsinline autoplay muted></video>
+          <canvas id="rock-shader-canvas"></canvas>
+          <canvas id="output-canvas"></canvas>
+
+          <div id="hand-hud" class="hand-hud">
+            <div id="hud-hand-0" class="hud-card" style="display: none;">
+              <span class="hud-title">Main #0</span>
+              <span class="hud-dir">Dir: -</span>
+              <span class="hud-speed">Vitesse: 0.00</span>
+              <span class="hud-pinch">Pinch: 0%</span>
+              <span class="hud-gesture">Geste: -</span>
+            </div>
+            <div id="hud-hand-1" class="hud-card" style="display: none;">
+              <span class="hud-title">Main #1</span>
+              <span class="hud-dir">Dir: -</span>
+              <span class="hud-speed">Vitesse: 0.00</span>
+              <span class="hud-pinch">Pinch: 0%</span>
+              <span class="hud-gesture">Geste: -</span>
+            </div>
+          </div>
+        </div>
+
+        <div id="dual-pinch-hud" class="dual-pinch-panel">
+          <div class="dual-pinch-header">
+            <span class="dual-pinch-label">Double Pinch (Scroll Wheel) :</span>
+            <span id="dual-pinch-state" class="dual-pinch-badge">Inactif</span>
+            <span id="dual-pinch-value" class="dual-pinch-value">Scroll: 0 px | Échelle: 1.00x</span>
+          </div>
+          <div class="dual-pinch-track">
+            <div id="dual-pinch-thumb" class="dual-pinch-thumb"></div>
+          </div>
+        </div>
+
+        <div id="action-banner" class="action-banner">
+          <span class="action-label">Commande détectée :</span>
+          <span id="action-text" class="action-text">En attente de geste...</span>
+        </div>
+      </main>
+    </div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

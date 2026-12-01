@@ -1,0 +1,330 @@
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+body {
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+  background-color: #0d1117;
+  color: #e6edf3;
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+}
+
+#app {
+  width: 100%;
+  max-width: 900px;
+  padding: 24px 16px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 20px;
+}
+
+.app-header {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+}
+
+h1 {
+  font-size: 1.5rem;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  color: #f0f6fc;
+}
+
+.status-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 14px;
+  border-radius: 9999px;
+  font-size: 0.85rem;
+  font-weight: 500;
+  background: #161b22;
+  border: 1px solid #30363d;
+  color: #8b949e;
+  transition: all 0.2s ease;
+}
+
+.status-indicator {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #8b949e;
+}
+
+.status-badge.initializing .status-indicator {
+  background: #e3b341;
+  box-shadow: 0 0 8px rgba(227, 179, 65, 0.6);
+}
+.status-badge.initializing {
+  border-color: #d29922;
+  color: #e3b341;
+}
+
+.status-badge.ready .status-indicator {
+  background: #58a6ff;
+  box-shadow: 0 0 8px rgba(88, 166, 255, 0.6);
+}
+.status-badge.ready {
+  border-color: #1f6feb;
+  color: #58a6ff;
+}
+
+.status-badge.active .status-indicator {
+  background: #3fb950;
+  box-shadow: 0 0 8px rgba(63, 185, 80, 0.7);
+}
+.status-badge.active {
+  border-color: #238636;
+  color: #3fb950;
+}
+
+.status-badge.error .status-indicator {
+  background: #f85149;
+  box-shadow: 0 0 8px rgba(248, 81, 73, 0.7);
+}
+.status-badge.error {
+  border-color: #da3633;
+  color: #f85149;
+}
+
+.error-banner {
+  width: 100%;
+  max-width: 640px;
+  padding: 12px 16px;
+  background: rgba(248, 81, 73, 0.15);
+  border: 1px solid #f85149;
+  border-radius: 8px;
+  color: #ff7b72;
+  font-size: 0.9rem;
+  text-align: center;
+}
+
+.main-content {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 16px;
+}
+
+.video-container {
+  position: relative;
+  width: 640px;
+  max-width: 100%;
+  aspect-ratio: 4 / 3;
+  background: #161b22;
+  border-radius: 12px;
+  overflow: hidden;
+  box-shadow: 0 20px 40px rgba(0, 0, 0, 0.5);
+  border: 1px solid #30363d;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.video-container.rock-overdrive {
+  border-color: #ff6a00;
+  box-shadow:
+    0 0 28px rgba(255, 90, 0, 0.75),
+    0 0 65px rgba(255, 190, 30, 0.4);
+}
+
+#webcam,
+#rock-shader-canvas,
+#output-canvas {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  /* Effet miroir horizontal obligatoire */
+  transform: scaleX(-1);
+}
+
+#webcam {
+  z-index: 1;
+}
+
+#rock-shader-canvas {
+  z-index: 2;
+  pointer-events: none;
+  opacity: 0;
+}
+
+#output-canvas {
+  z-index: 3;
+  pointer-events: none;
+}
+
+.hand-hud {
+  position: absolute;
+  bottom: 12px;
+  left: 12px;
+  right: 12px;
+  z-index: 4;
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  pointer-events: none;
+}
+
+.hud-card {
+  background: rgba(13, 17, 23, 0.85);
+  backdrop-filter: blur(8px);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 8px;
+  padding: 8px 12px;
+  font-size: 0.75rem;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  color: #c9d1d9;
+}
+
+.hud-title {
+  font-weight: 700;
+  color: #58a6ff;
+}
+
+.hud-card.pinched {
+  border-color: #e3b341;
+}
+.hud-card.pinched .hud-pinch {
+  color: #e3b341;
+  font-weight: bold;
+}
+
+.hud-gesture.rock-horns {
+  color: #f78166;
+  font-weight: bold;
+  text-shadow: 0 0 8px rgba(247, 129, 102, 0.6);
+}
+
+.hud-card.rock-card {
+  border-color: #f78166;
+  box-shadow: 0 0 12px rgba(247, 129, 102, 0.35);
+}
+
+.dual-pinch-panel {
+  width: 640px;
+  max-width: 100%;
+  background: #161b22;
+  border: 1px solid #30363d;
+  border-radius: 10px;
+  padding: 12px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  transition: border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.dual-pinch-panel.active {
+  border-color: #3fb950;
+  box-shadow: 0 0 12px rgba(63, 185, 80, 0.25);
+}
+
+.dual-pinch-panel.joined {
+  border-color: #d2a8ff;
+  box-shadow: 0 0 12px rgba(210, 168, 255, 0.35);
+}
+
+.dual-pinch-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  font-size: 0.8rem;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+}
+
+.dual-pinch-label {
+  font-weight: 600;
+  color: #f0f6fc;
+}
+
+.dual-pinch-badge {
+  padding: 2px 8px;
+  border-radius: 9999px;
+  background: #21262d;
+  color: #8b949e;
+  font-weight: 600;
+}
+
+.dual-pinch-panel.active .dual-pinch-badge {
+  background: rgba(63, 185, 80, 0.2);
+  color: #3fb950;
+}
+
+.dual-pinch-panel.joined .dual-pinch-badge {
+  background: rgba(210, 168, 255, 0.2);
+  color: #d2a8ff;
+}
+
+.dual-pinch-value {
+  color: #8b949e;
+}
+
+.dual-pinch-track {
+  position: relative;
+  width: 100%;
+  height: 8px;
+  background: #0d1117;
+  border-radius: 9999px;
+  overflow: hidden;
+  border: 1px solid #30363d;
+}
+
+.dual-pinch-thumb {
+  position: absolute;
+  top: 0;
+  left: 50%;
+  width: 24px;
+  height: 100%;
+  transform: translateX(-50%);
+  background: #58a6ff;
+  border-radius: 9999px;
+  transition: left 0.05s linear, background-color 0.2s ease;
+}
+
+.dual-pinch-panel.active .dual-pinch-thumb {
+  background: #3fb950;
+}
+
+.dual-pinch-panel.joined .dual-pinch-thumb {
+  background: #d2a8ff;
+}
+
+.action-banner {
+  width: 640px;
+  max-width: 100%;
+  background: #161b22;
+  border: 1px solid #30363d;
+  border-radius: 10px;
+  padding: 10px 16px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 0.85rem;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+}
+
+.action-label {
+  color: #8b949e;
+  font-weight: 600;
+}
+
+.action-text {
+  color: #58a6ff;
+  font-weight: 700;
+}
