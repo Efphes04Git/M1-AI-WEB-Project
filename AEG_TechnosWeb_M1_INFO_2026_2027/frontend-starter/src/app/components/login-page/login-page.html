@@ -1,13 +1,13 @@
 <section class="card">
-  <h1>Connexion</h1>
+  <h1>{{ 'Login' | translate }}</h1>
   <form [formGroup]="form" (ngSubmit)="submit()" novalidate>
-    <label for="login-email">Email</label>
+    <label for="login-email">{{ 'Email' | translate }}</label>
     <input id="login-email" type="email" formControlName="email" autocomplete="email" />
     @if (form.controls.email.touched && form.controls.email.invalid) {
-      <small class="error">Enter a valid email address.</small>
+      <small class="error">{{ 'Enter a valid email address.' | translate }}</small>
     }
 
-    <label for="login-password">Mot de passe</label>
+    <label for="login-password">{{ 'Password' | translate }}</label>
     <input
       id="login-password"
       type="password"
@@ -15,15 +15,15 @@
       autocomplete="current-password"
     />
     @if (form.controls.password.touched && form.controls.password.invalid) {
-      <small class="error">Password is required.</small>
+      <small class="error">{{ 'Password is required.' | translate }}</small>
     }
 
     <button type="submit" [disabled]="submitting()">
-      {{ submitting() ? 'Connexion…' : 'Se connecter' }}
+      {{ (submitting() ? 'Signing in…' : 'Sign in') | translate }}
     </button>
   </form>
   @if (error()) {
     <p class="error" role="alert">{{ error() }}</p>
   }
-  <p><a routerLink="/register">Créer un compte</a></p>
+  <p><a routerLink="/register">{{ 'Create an account' | translate }}</a></p>
 </section>

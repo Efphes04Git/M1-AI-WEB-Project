@@ -1,22 +1,22 @@
 <section class="editor-page">
   <div class="hero">
-    <p class="eyebrow">AUDIO WORKSPACE</p>
-    <h1>Audio editor</h1>
-    <p>Choose a track from your library to begin.</p>
+    <p class="eyebrow">{{ 'Audio workspace' | translate }}</p>
+    <h1>{{ 'Audio editor' | translate }}</h1>
+    <p>{{ 'Choose a track from your library to begin.' | translate }}</p>
   </div>
 
   <article class="card">
     <div class="editor-topbar">
-      <a routerLink="/tracks">← Back to my library</a>
+      <a routerLink="/tracks">← {{ 'Back to my library' | translate }}</a>
       <a
         class="gesture-mode-btn"
         routerLink="/editor/gestures"
         [queryParams]="selectedTrackId() ? { trackId: selectedTrackId() } : null"
       >
-        ✋ Contrôle gestuel (MediaPipe)
+        ✋ {{ 'Gesture control (MediaPipe)' | translate }}
       </a>
     </div>
-    <h2>Select an audio file</h2>
+    <h2>{{ 'Select an audio file' | translate }}</h2>
     <audio
       #audioPlayer
       [src]="audioUrl() || null"
@@ -31,54 +31,70 @@
     ></audio>
 
     @if (loading()) {
-      <p role="status">Loading your library…</p>
+      <p role="status">{{ 'Loading your library…' | translate }}</p>
     }
     @if (error()) {
       <p class="error" role="alert">{{ error() }}</p>
     }
     @if (emptyLibrary() && !loading() && !error()) {
       <p class="error" role="alert">
-        No audio files detected. Please add one to your library.
+        {{ 'No audio files detected. Please add one to your library.' | translate }}
       </p>
     }
     @if (tracks().length > 0) {
-      <label for="library-track">Audio file from your library</label>
-      <select id="library-track" [value]="selectedTrackId()" (change)="selectTrack($event)">
-        <option value="">Choose a track…</option>
+      <label for="library-track">      {{ 'Audio file from your library' | translate }}</label>
+      <select
+        id="library-track"
+        [value]="selectedTrackId()"
+        [disabled]="savingAudio()"
+        (change)="selectTrack($event)"
+      >
+        <option value="">{{ 'Choose a track…' | translate }}</option>
         @for (track of tracks(); track track.id) {
           <option [value]="track.id">{{ track.title }} — {{ track.originalName }}</option>
         }
       </select>
 
-      <div class="editing-history" aria-label="Audio edit history">
+      <div class="editing-history" [attr.aria-label]="'Audio edit history' | translate">
         <button type="button" (click)="resetAllEdits()" [disabled]="!hasAudioEdits()">
-          Revert all changes
+          {{ 'Revert all changes' | translate }}
         </button>
         <button type="button" (click)="undo()" [disabled]="!canUndo()">
-          Undo last change
+          {{ 'Undo last change' | translate }}
         </button>
         <button type="button" (click)="redo()" [disabled]="!canRedo()">
-          Redo last undo
+          {{ 'Redo last undo' | translate }}
+        </button>
+        <button
+          type="button"
+          class="save-audio-button"
+          (click)="openSaveDialog()"
+          [disabled]="!audioUrl() || waveformLoading() || savingAudio()"
+        >
+          {{ 'Save Audio' | translate }}
         </button>
       </div>
+      @if (saveSuccess()) {
+        <p class="save-success" role="status">{{ saveSuccess() }}</p>
+      }
 
       @if (selectedTrack(); as track) {
         <p class="selection" role="status">
-          Selected: <strong>{{ track.title }}</strong> ({{ track.originalName }})
+          {{ 'Selected:' | translate }} <strong>{{ track.title }}</strong> ({{ track.originalName }})
         </p>
 
         @if (audioLoading()) {
-          <p role="status">Loading audio…</p>
+          <p role="status">{{ 'Loading audio…' | translate }}</p>
         }
         @if (audioError()) {
           <p class="error" role="alert">{{ audioError() }}</p>
         }
         @if (audioUrl()) {
-          <section class="waveform-panel" aria-label="Audio waveform and playback">
+          <section class="waveform-panel" [attr.aria-label]="'Audio waveform and playback' | translate">
             <div class="waveform-heading">
-              <h3>Waveform</h3>
+              <h3>{{ 'Waveform' | translate }}</h3>
               <label class="master-gain" for="master-gain">
-                <span>Entire track</span>
+                <span>{{ 'Entire track' | translate }}</span>
                 <input
                   id="master-gain"
                   type="range"
@@ -96,7 +112,7 @@
               </label>
             </div>
             @if (waveformLoading()) {
-              <p role="status">Building waveform…</p>
+              <p role="status">{{ 'Building waveform…' | translate }}</p>
             }
             @if (waveformPeaks().length > 0) {
               <canvas
@@ -104,11 +120,11 @@
                 class="waveform"
                 role="slider"
                 tabindex="0"
-                aria-label="Audio timeline. Click to seek, drag to select a range, or use the arrow keys to seek."
+                [attr.aria-label]="'Audio timeline. Click to seek, drag to select a range, or use the arrow keys to seek.' | translate"
                 aria-valuemin="0"
                 [attr.aria-valuemax]="duration()"
                 [attr.aria-valuenow]="currentTime()"
-                [attr.aria-valuetext]="formatTime(currentTime()) + ' of ' + formatTime(duration())"
+                [attr.aria-valuetext]="formatTime(currentTime()) + (' of ' | translate) + formatTime(duration())"
                 (click)="seekFromWaveform($event)"
                 (keydown)="seekWithKeyboard($event)"
                 (pointerdown)="startRangeSelection($event)"
@@ -123,10 +139,10 @@
               </div>
               @if (selectedRange(); as range) {
                 <p class="range-gain-status" role="status">
-                  Selected range adjustment: <strong>{{ formatDb(range.db) }}</strong>
-                  @if (range.fadeIn) { <span> · Fade in</span> }
-                  @if (range.fadeOut) { <span> · Fade out</span> }
-                  <span> · Play section: {{ formatTime(range.start) }}–{{ formatTime(range.end) }}</span>
+                  {{ 'Selected range adjustment:' | translate }} <strong>{{ formatDb(range.db) }}</strong>
+                  @if (range.fadeIn) { <span> · {{ 'Fade in' | translate }}</span> }
+                  @if (range.fadeOut) { <span> · {{ 'Fade out' | translate }}</span> }
+                  <span>{{ ' · Play section: ' | translate }}{{ formatTime(range.start) }}–{{ formatTime(range.end) }}</span>
                 </p>
               }
             }
@@ -134,37 +150,114 @@
               <p class="error" role="alert">{{ waveformError() }}</p>
             }
 
-            <div class="playback-controls">
+            <div class="waveform-footer">
+              <div class="playback-controls">
+                <button
+                  type="button"
+                  class="play-section"
+                  (click)="togglePlayback()"
+                  [disabled]="audioLoading() || waveformLoading()"
+                >
+                  {{ (
+                    isPlaying()
+                      ? 'Pause'
+                      : playbackRange()
+                        ? 'Resume section'
+                        : selectedRange()
+                          ? 'Play section'
+                          : 'Play'
+                  ) | translate }}
+                </button>
+                <button type="button" (click)="stop()" [disabled]="!audioUrl()">
+                  {{ 'Stop' | translate }}
+                </button>
+                <button
+                  type="button"
+                  class="rock-toggle"
+                  [class.active]="rockDistortion()"
+                  [attr.aria-pressed]="rockDistortion()"
+                  (click)="toggleRockDistortion()"
+                  [disabled]="!audioUrl()"
+                >
+                  🤘 {{ 'Rock Distortion:' | translate }} {{ (rockDistortion() ? 'ON' : 'OFF') | translate }}
+                </button>
+              </div>
               <button
                 type="button"
-                class="play-section"
-                (click)="togglePlayback()"
-                [disabled]="audioLoading() || waveformLoading()"
+                class="instructions-toggle"
+                [attr.aria-expanded]="instructionsOpen()"
+                [attr.aria-controls]="instructionsOpen() ? 'editor-instructions' : null"
+                (click)="toggleInstructions()"
               >
-                {{
-                  isPlaying()
-                    ? 'Pause'
-                    : playbackRange()
-                      ? 'Resume section'
-                      : selectedRange()
-                        ? 'Play section'
-                        : 'Play'
-                }}
-              </button>
-              <button type="button" (click)="stop()" [disabled]="!audioUrl()">
-                Stop
-              </button>
-              <button
-                type="button"
-                class="rock-toggle"
-                [class.active]="rockDistortion()"
-                [attr.aria-pressed]="rockDistortion()"
-                (click)="toggleRockDistortion()"
-                [disabled]="!audioUrl()"
-              >
-                🤘 Rock Distortion: {{ rockDistortion() ? 'ON' : 'OFF' }}
+                {{ 'Instructions' | translate }}
               </button>
             </div>
+            @if (instructionsOpen()) {
+              <aside
+                id="editor-instructions"
+                class="editor-instructions"
+                [attr.aria-label]="'Audio editor instructions' | translate"
+              >
+                <section class="instruction-group">
+                  <h3>{{ 'Blunt Waveform Instructions' | translate }}</h3>
+                  <ul>
+                    <li>{{ 'Use the Play/Pause and Stop buttons to control audio playback.' | translate }}</li>
+                    <li>{{ 'Click Rock Distortion to turn the distortion effect on or off.' | translate }}</li>
+                    <li>
+                      {{ 'Drag the slider next to “Entire track” to adjust the dB level of the whole audio track.' | translate }}
+                    </li>
+                    <li>{{ 'Left-click and drag across the waveform to select an area.' | translate }}</li>
+                  </ul>
+                </section>
+
+                <section class="instruction-group">
+                  <h3>{{ 'Selected Area Instructions' | translate }}</h3>
+                  <ul>
+                    <li>
+                      {{ 'Right-click the selected area to open “Selected range effects,” which includes:' | translate }}
+                      <ul>
+                        <li>{{ 'A separate dB slider for the selected area' | translate }}</li>
+                        <li>{{ 'Fade in' | translate }}</li>
+                        <li>{{ 'Fade out' | translate }}</li>
+                      </ul>
+                    </li>
+                    <li>{{ 'Click Apply effects to apply the changes to the selected area.' | translate }}</li>
+                    <li>{{ 'Click Cancel to close the effects box without applying its changes.' | translate }}</li>
+                  </ul>
+                </section>
+
+                <section class="instruction-group">
+                  <h3>{{ 'Changes Buttons' | translate }}</h3>
+                  <ul>
+                    <li>{{ 'Revert all changes resets the edits made to the audio.' | translate }}</li>
+                    <li>{{ 'Undo last change reverses the most recent edit.' | translate }}</li>
+                    <li>{{ 'Redo last undo reapplies the most recently undone edit.' | translate }}</li>
+                  </ul>
+                </section>
+
+                <section class="instruction-group">
+                  <h3>{{ 'Save Audio Waveform' | translate }}</h3>
+                  <p><em>{{ 'These instructions are also available in the Save Audio panel.' | translate }}</em></p>
+                  <ul>
+                    <li>{{ 'Click Save Audio to finish editing and choose how to save the audio.' | translate }}</li>
+                    <li>
+                      {{ 'Choose one of the two save options:' | translate }}
+                      <ul>
+                        <li>
+                          {{ 'Replace the selected track’s original audio to replace its audio while keeping its title and cover.' | translate }}
+                        </li>
+                        <li>
+                          {{ 'Save as a separate audio file to create a new library track for the edited audio.' | translate }}
+                        </li>
+                      </ul>
+                    </li>
+                    <li>
+                      {{ 'Close the panel by clicking outside it, clicking the X at the top, or clicking Cancel.' | translate }}
+                    </li>
+                  </ul>
+                </section>
+              </aside>
+            }
             @if (playbackError()) {
               <p class="error" role="alert">{{ playbackError() }}</p>
             }
@@ -172,7 +265,7 @@
               <form
                 class="range-gain-menu"
                 role="dialog"
-                aria-label="Selected range audio effects"
+                [attr.aria-label]="'Selected range audio effects' | translate"
                 [style.left.px]="position.left"
                 [style.top.px]="position.top"
                 (click)="$event.stopPropagation()"
@@ -184,11 +277,11 @@
                   [class.dragging]="isRangeEditorDragging()"
                   (pointerdown)="startRangeEditorDrag($event)"
                 >
-                  <h4>Selected range effects</h4>
-                  <span aria-hidden="true">Drag to move</span>
+                  <h4>{{ 'Selected range effects' | translate }}</h4>
+                  <span aria-hidden="true">{{ 'Drag to move' | translate }}</span>
                 </div>
                 <p>{{ formatTime(selectedRange()?.start ?? 0) }}–{{ formatTime(selectedRange()?.end ?? 0) }}</p>
-                <label for="range-gain">Gain: {{ formatDb(rangeDbDraft()) }}</label>
+                <label for="range-gain">{{ 'Gain:' | translate }} {{ formatDb(rangeDbDraft()) }}</label>
                 <input
                   id="range-gain"
                   type="range"
@@ -206,7 +299,7 @@
                     [checked]="rangeFadeInDraft()"
                     (change)="updateRangeFadeIn($event)"
                   />
-                  Fade in across selected range
+                  {{ 'Fade in across selected range' | translate }}
                 </label>
                 <label class="range-effect-option">
                   <input
@@ -215,13 +308,125 @@
                     [checked]="rangeFadeOutDraft()"
                     (change)="updateRangeFadeOut($event)"
                   />
-                  Fade out across selected range
+                  {{ 'Fade out across selected range' | translate }}
                 </label>
                 <div class="range-gain-actions">
-                  <button type="submit">Apply effects</button>
-                  <button type="button" (click)="closeRangeEditor()">Cancel</button>
+                  <button type="submit">{{ 'Apply effects' | translate }}</button>
+                  <button type="button" (click)="closeRangeEditor()">{{ 'Cancel' | translate }}</button>
                 </div>
               </form>
+            }
+            @if (saveDialogOpen()) {
+              <div class="save-dialog-backdrop" (click)="closeSaveDialog()">
+                <form
+                  class="save-dialog"
+                  role="dialog"
+                  aria-modal="true"
+                  aria-labelledby="save-audio-heading"
+                  (click)="$event.stopPropagation()"
+                  (submit)="$event.preventDefault(); saveEditedAudio()"
+                  (keydown.escape)="closeSaveDialog()"
+                >
+                  <div class="save-dialog-heading">
+                    <h3 id="save-audio-heading">{{ 'Save edited audio' | translate }}</h3>
+                    <button
+                      type="button"
+                      class="save-dialog-close"
+                      [attr.aria-label]="'Close save dialog' | translate"
+                      [disabled]="savingAudio()"
+                      (click)="closeSaveDialog()"
+                    >
+                      ×
+                    </button>
+                  </div>
+
+                  <section class="save-dialog-instructions" [attr.aria-label]="'Save Audio instructions' | translate">
+                    <p><em>{{ 'Save Audio Waveform' | translate }}</em></p>
+                    <ul>
+                      <li>{{ 'Choose whether to replace the selected audio or save a separate file.' | translate }}</li>
+                      <li>
+                        {{ 'Replacing keeps the selected track’s title and cover. A separate file is added to your library with its own name and optional cover.' | translate }}
+                      </li>
+                      <li>
+                        {{ 'Close this panel by clicking outside it, clicking the X above, or clicking Cancel.' | translate }}
+                      </li>
+                    </ul>
+                  </section>
+
+                  <fieldset [disabled]="savingAudio()">
+                    <legend>{{ 'Where should the edited audio be saved?' | translate }}</legend>
+                    <label class="save-mode-option">
+                      <input
+                        type="radio"
+                        name="save-mode"
+                        value="replace"
+                        [checked]="saveMode() === 'replace'"
+                        (change)="updateSaveMode($event)"
+                      />
+                      {{ 'Replace the selected track’s original audio' | translate }}
+                    </label>
+                    <label class="save-mode-option">
+                      <input
+                        type="radio"
+                        name="save-mode"
+                        value="separate"
+                        [checked]="saveMode() === 'separate'"
+                        (change)="updateSaveMode($event)"
+                      />
+                      {{ 'Save as a separate audio file' | translate }}
+                    </label>
+                  </fieldset>
+
+                  @if (saveMode() === 'replace') {
+                    <p class="save-warning">
+                      {{ 'This replaces the selected track’s audio. Its title and cover image will stay the same.' | translate }}
+                    </p>
+                  } @else {
+                    <label for="edited-track-title">{{ 'Name for the new audio file' | translate }}</label>
+                    <input
+                      id="edited-track-title"
+                      type="text"
+                      required
+                      [value]="editedTrackTitle()"
+                      [disabled]="savingAudio()"
+                      (input)="updateEditedTrackTitle($event)"
+                    />
+                    <label for="edited-track-cover">{{ 'Cover image (optional)' | translate }}</label>
+                    <input
+                      id="edited-track-cover"
+                      type="file"
+                      accept="image/jpeg,image/png,image/webp"
+                      [disabled]="savingAudio()"
+                      (change)="updateEditedTrackCover($event)"
+                    />
+                    @if (editedTrackCover(); as cover) {
+                      <span class="cover-file-name">{{ cover.name }}</span>
+                    }
+                  }
+
+                  @if (saveError()) {
+                    <p class="error" role="alert">{{ saveError() }}</p>
+                  }
+                  <div class="save-dialog-actions">
+                    <button
+                      type="submit"
+                      [disabled]="
+                        savingAudio() ||
+                        (saveMode() === 'separate' && !editedTrackTitle().trim())
+                      "
+                    >
+                      {{ (savingAudio() ? 'Saving…' : 'Save Audio') | translate }}
+                    </button>
+                    <button
+                      type="button"
+                      [disabled]="savingAudio()"
+                      (click)="closeSaveDialog()"
+                    >
+                      {{ 'Cancel' | translate }}
+                    </button>
+                  </div>
+                </form>
+              </div>
             }
           </section>
         }
@@ -230,22 +435,15 @@
       @if (pages() > 1) {
         <div class="pager">
           <button type="button" (click)="load(page() - 1)" [disabled]="page() <= 1 || loading()">
-            Previous
+            {{ 'Previous' | translate }}
           </button>
-          <span>Page {{ page() }} / {{ pages() }}</span>
+          <span>{{ 'Page' | translate }} {{ page() }} / {{ pages() }}</span>
           <button type="button" (click)="load(page() + 1)" [disabled]="page() >= pages() || loading()">
-            Next
+            {{ 'Next' | translate }}
           </button>
         </div>
       }
     }
 
-    <p class="note">
-      Click the waveform to set the playback position; press Play to start. Seeking while playing
-      continues from the new position. Dragging selects a range without changing playback. Right-click a
-      selection to adjust gain or apply fades. Fades span the selected area; when both are enabled,
-      the fade-in uses the first half and the fade-out the second half. These effects change playback
-      in this editor and do not alter the library’s original audio file.
-    </p>
   </article>
 </section>

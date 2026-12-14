@@ -1,21 +1,21 @@
 <section class="card">
-  <h1>Mon profil</h1>
+  <h1>{{ 'Profile' | translate }}</h1>
   @if (loading()) {
-    <p aria-live="polite">Chargement du profil…</p>
+    <p aria-live="polite">{{ 'Loading profile…' | translate }}</p>
   }
   @if (auth.currentUser(); as user) {
     <p>
       <b>{{ user.name }}</b><br />{{ user.email }}<br />
-      Membre depuis {{ user.createdAt.slice(0, 10) }}
+      {{ 'Member since' | translate }} {{ user.createdAt.slice(0, 10) }}
     </p>
     <form [formGroup]="form" (ngSubmit)="save()" novalidate>
-      <label for="profile-name">Nouveau nom</label>
+      <label for="profile-name">{{ 'New name' | translate }}</label>
       <input id="profile-name" formControlName="name" autocomplete="name" />
       @if (form.controls.name.touched && form.controls.name.invalid) {
-        <small class="error">Name is required and must contain at most 80 characters.</small>
+        <small class="error">{{ 'Name is required and must contain at most 80 characters.' | translate }}</small>
       }
       <button type="submit" [disabled]="saving()">
-        {{ saving() ? 'Enregistrement…' : 'Enregistrer' }}
+        {{ (saving() ? 'Saving…' : 'Save') | translate }}
       </button>
     </form>
   }

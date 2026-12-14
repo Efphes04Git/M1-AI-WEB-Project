@@ -1,7 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import crypto from "node:crypto";
+import fsPromises from "node:fs/promises";
 import mongoose from "mongoose";
+import path from "node:path";
 import jwt from "jsonwebtoken";
 import { User } from "../src/models/User.js";
 import { Track } from "../src/models/Track.js";
@@ -118,6 +120,125 @@ test("un upload avec un type MIME audio refusé renvoie 400", async () => {
 
   assert.equal(response.status, 400);
   assert.equal((await response.json()).message, "Format audio non accepté");
+});
+
+test("le remplacement audio exige un fichier", async () => {
+  const userId = new mongoose.Types.ObjectId().toString();
+  const response = await fetch(`${base}/api/tracks/${new mongoose.Types.ObjectId()}/audio`, {
+    method: "PUT",
+    headers: authHeaders(userId),
+    body: new FormData(),
+  });
+
+  assert.equal(response.status, 400);
+  assert.equal((await response.json()).message, "Fichier audio requis");
+});
+
+test("le remplacement audio modifie le fichier sans toucher au titre ou à la couverture", async () => {
+  const userId = new mongoose.Types.ObjectId().toString();
+  const trackId = new mongoose.Types.ObjectId().toString();
+  const previousStoredName = `${crypto.randomUUID()}.wav`;
+  const uploadsDirectory = path.resolve("data/uploads");
+  const previousAudioPath = path.join(uploadsDirectory, previousStoredName);
+  await fsPromises.mkdir(uploadsDirectory, { recursive: true });
+  await fsPromises.writeFile(previousAudioPath, "old audio");
+
+  const mockTrack = {
+    id: trackId,
+    title: "Existing title",
+    originalName: "original.wav",
+    storedName: previousStoredName,
+    mimeType: "audio/wav",
+    size: 9,
+    coverOriginalName: "cover.png",
+    coverStoredName: "existing-cover.png",
+    coverMimeType: "image/png",
+    save: async () => {},
+    toPublic() {
+      return {
+        id: this.id,
+        title: this.title,
+        originalName: this.originalName,
+        mimeType: this.mimeType,
+        size: this.size,
+        cover: {
+          originalName: this.coverOriginalName,
+          mimeType: this.coverMimeType,
+        },
+      };
+    },
+  };
+  const originalFindOne = Track.findOne;
+  const observed = { filter: undefined, selection: undefined };
+  Track.findOne = (filter) => {
+    observed.filter = filter;
+    return {
+      select: async (selection) => {
+        observed.selection = selection;
+        return mockTrack;
+      },
+    };
+  };
+
+  let newAudioPath;
+  try {
+    const body = new FormData();
+    body.set("audio", new Blob(["new edited audio"], { type: "audio/wav" }), "edited.wav");
+    const response = await fetch(`${base}/api/tracks/${trackId}/audio`, {
+      method: "PUT",
+      headers: authHeaders(userId),
+      body,
+    });
+    const result = await response.json();
+
+    assert.equal(response.status, 200);
+    assert.equal(result.title, "Existing title");
+    assert.equal(result.originalName, "edited.wav");
+    assert.equal(result.mimeType, "audio/wav");
+    assert.deepEqual(result.cover, {
+      originalName: "cover.png",
+      mimeType: "image/png",
+    });
+    assert.deepEqual(observed.filter, { _id: trackId, ownerId: userId });
+    assert.equal(observed.selection, "+storedName +coverStoredName");
+    assert.notEqual(mockTrack.storedName, previousStoredName);
+    newAudioPath = path.join(uploadsDirectory, mockTrack.storedName);
+    assert.equal(await fsPromises.readFile(newAudioPath, "utf8"), "new edited audio");
+    await assert.rejects(fsPromises.access(previousAudioPath));
+  } finally {
+    Track.findOne = originalFindOne;
+    await fsPromises.rm(previousAudioPath, { force: true });
+    if (newAudioPath) {
+      await fsPromises.rm(newAudioPath, { force: true });
+    }
+  }
+});
+
+test("le remplacement audio n'est pas autorisé pour une piste d'un autre utilisateur", async () => {
+  const userId = new mongoose.Types.ObjectId().toString();
+  const trackId = new mongoose.Types.ObjectId().toString();
+  const originalFindOne = Track.findOne;
+  let observedFilter;
+  Track.findOne = (filter) => {
+    observedFilter = filter;
+    return { select: async () => null };
+  };
+
+  try {
+    const body = new FormData();
+    body.set("audio", new Blob(["edited audio"], { type: "audio/wav" }), "edited.wav");
+    const response = await fetch(`${base}/api/tracks/${trackId}/audio`, {
+      method: "PUT",
+      headers: authHeaders(userId),
+      body,
+    });
+
+    assert.equal(response.status, 404);
+    assert.equal((await response.json()).message, "Piste inconnue");
+    assert.deepEqual(observedFilter, { _id: trackId, ownerId: userId });
+  } finally {
+    Track.findOne = originalFindOne;
+  }
 });
 
 test("la pagination applique page, limit et filtre le propriétaire sans MongoDB", async () => {

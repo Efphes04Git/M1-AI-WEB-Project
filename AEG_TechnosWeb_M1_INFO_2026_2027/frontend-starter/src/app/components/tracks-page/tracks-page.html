@@ -1,16 +1,16 @@
 <section>
   <div class="hero">
-    <p class="eyebrow">MA BIBLIOTHÈQUE</p>
-    <h1>Backing tracks</h1>
-    <p>Importez, retrouvez et écoutez vos morceaux de travail.</p>
+    <p class="eyebrow">{{ 'MY LIBRARY' | translate }}</p>
+    <h1>{{ 'Backing tracks' | translate }}</h1>
+    <p>{{ 'Upload, find, and listen to your practice tracks.' | translate }}</p>
   </div>
 
   <div class="grid">
     <article class="card">
-      <h2>Importer</h2>
-      <label>Titre<input [formControl]="title" /></label>
+      <h2>{{ 'Import' | translate }}</h2>
+      <label>{{ 'Title' | translate }}<input [formControl]="title" /></label>
       <label>
-        Fichier audio
+        {{ 'Audio file' | translate }}
         <input
           type="file"
           accept=".mp3,.wav,.ogg,.m4a,audio/mpeg,audio/wav,audio/x-wav,audio/ogg,audio/mp4,audio/x-m4a"
@@ -19,7 +19,7 @@
         />
       </label>
       <label>
-        Image de couverture (facultatif)
+        {{ 'Cover image (optional)' | translate }}
         <input
           type="file"
           accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp"
@@ -28,10 +28,10 @@
         />
       </label>
       @if (uploadLoading()) {
-        <div class="progress" role="progressbar" aria-label="Upload progress" [attr.aria-valuenow]="uploadProgress()" aria-valuemin="0" aria-valuemax="100">
+        <div class="progress" role="progressbar" [attr.aria-label]="'Upload progress' | translate" [attr.aria-valuenow]="uploadProgress()" aria-valuemin="0" aria-valuemax="100">
           <div class="progress-bar" [style.width.%]="uploadProgress()"></div>
         </div>
-        <p class="progress-label">Téléchargement : {{ uploadProgress() }}%</p>
+        <p class="progress-label">{{ 'Upload progress:' | translate }} {{ uploadProgress() }}%</p>
       }
       @if (uploadError()) {
         <p class="error" role="alert">{{ uploadError() }}</p>
@@ -40,35 +40,35 @@
         <p class="success" role="status">{{ uploadSuccess() }}</p>
       }
       <button type="button" (click)="upload()" [disabled]="uploadLoading()">
-        {{ uploadLoading() ? 'Envoi en cours…' : 'Envoyer' }}
+        {{ (uploadLoading() ? 'Uploading…' : 'Upload') | translate }}
       </button>
     </article>
 
     <article class="card">
       <div class="row">
-        <h2>Mes pistes</h2>
+        <h2>{{ 'My tracks' | translate }}</h2>
         <div class="track-actions">
           <button
             type="button"
             (click)="openEditor()"
             [disabled]="editorOpening()"
           >
-            {{ editorOpening() ? 'Checking library…' : 'Open audio editor' }}
+            {{ (editorOpening() ? 'Checking library…' : 'Open audio editor') | translate }}
           </button>
-          <button type="button" (click)="load()">Actualiser</button>
+          <button type="button" (click)="load()">{{ 'Refresh' | translate }}</button>
         </div>
       </div>
       <label>
-        Filtrer cette page par titre
+        {{ 'Filter this page by title' | translate }}
         <input
           type="search"
           [value]="titleFilter()"
           (input)="setTitleFilter($event)"
-          aria-label="Filtrer les pistes de cette page par titre"
+          [attr.aria-label]="'Filter tracks on this page by title' | translate"
         />
       </label>
       @if (loading()) {
-        <p>Chargement…</p>
+        <p>{{ 'Loading…' | translate }}</p>
       }
       @if (error()) {
         <p role="alert">{{ error() }}</p>
@@ -80,41 +80,41 @@
               <img
                 class="track-cover"
                 [src]="coverUrls()[track.id]"
-                [alt]="'Cover art for ' + track.title"
+                [alt]="('Cover art for' | translate) + ' ' + track.title"
               />
             }
             <div class="track-info">
               <h3>{{ track.title }}</h3>
               <small>
               {{ track.originalName }} · {{ track.mimeType }} · {{ formatSize(track.size) }}
-              · Added {{ formatDate(track.createdAt) }}
+              · {{ 'Added' | translate }} {{ formatDate(track.createdAt) }}
               </small>
             </div>
             <div class="track-actions">
-              <button type="button" (click)="play(track)" [attr.aria-label]="'Lire ' + track.title">Lire</button>
+              <button type="button" (click)="play(track)" [attr.aria-label]="('Play' | translate) + ' ' + track.title">{{ 'Play' | translate }}</button>
               <button
                 type="button"
                 (click)="delete(track)"
                 [disabled]="deletingTrackId() !== null"
-                [attr.aria-label]="'Supprimer ' + track.title"
+                [attr.aria-label]="('Delete' | translate) + ' ' + track.title"
               >
-                {{ deletingTrackId() === track.id ? 'Suppression…' : 'Supprimer' }}
+                {{ (deletingTrackId() === track.id ? 'Deleting…' : 'Delete') | translate }}
               </button>
             </div>
           </article>
         } @empty {
           @if (!loading() && !error()) {
-            <p>{{ tracks().length ? 'Aucune piste de cette page ne correspond au filtre.' : 'Aucune piste.' }}</p>
+            <p>{{ (tracks().length ? 'No tracks on this page match the filter.' : 'No tracks.') | translate }}</p>
           }
         }
       </div>
       <div class="pager">
-        <button type="button" (click)="go(page() - 1)" [disabled]="page() <= 1">Préc.</button>
-        <span>Page {{ page() }} / {{ pages() }}</span>
-        <button type="button" (click)="go(page() + 1)" [disabled]="page() >= pages()">Suiv.</button>
+        <button type="button" (click)="go(page() - 1)" [disabled]="page() <= 1">{{ 'Previous' | translate }}</button>
+        <span>{{ 'Page' | translate }} {{ page() }} / {{ pages() }}</span>
+        <button type="button" (click)="go(page() + 1)" [disabled]="page() >= pages()">{{ 'Next' | translate }}</button>
       </div>
       @if (audioUrl()) {
-        <p aria-live="polite">Now playing: {{ currentTrackTitle() }}</p>
+        <p aria-live="polite">{{ 'Now playing:' | translate }} {{ currentTrackTitle() }}</p>
         <audio [src]="audioUrl()" controls autoplay (error)="onAudioError()"></audio>
       }
       @if (audioError()) {

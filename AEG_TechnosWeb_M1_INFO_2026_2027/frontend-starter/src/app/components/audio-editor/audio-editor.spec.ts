@@ -24,6 +24,7 @@ const decodedBuffer = {
   duration: 60,
   length: 480,
   numberOfChannels: 1,
+  sampleRate: 8000,
   getChannelData: () => new Float32Array(480).fill(0.25),
 } as unknown as AudioBuffer;
 
@@ -70,6 +71,45 @@ class MockAudioContext {
   }
 }
 
+class MockOfflineAudioContext {
+  readonly destination = {};
+  readonly options: OfflineAudioContextOptions;
+
+  constructor(options: OfflineAudioContextOptions) {
+    this.options = options;
+  }
+
+  createBufferSource(): AudioBufferSourceNode {
+    return {
+      buffer: null,
+      connect: vi.fn(),
+      start: vi.fn(),
+    } as unknown as AudioBufferSourceNode;
+  }
+
+  createGain(): GainNode {
+    return {
+      gain: {
+        setValueAtTime: vi.fn(),
+        linearRampToValueAtTime: vi.fn(),
+      },
+      connect: vi.fn(),
+    } as unknown as GainNode;
+  }
+
+  createWaveShaper(): WaveShaperNode {
+    return {
+      curve: null,
+      oversample: 'none',
+      connect: vi.fn(),
+    } as unknown as WaveShaperNode;
+  }
+
+  async startRendering(): Promise<AudioBuffer> {
+    return decodedBuffer;
+  }
+}
+
 describe('AudioEditorComponent', () => {
   let fixture: ComponentFixture<AudioEditorComponent>;
   let component: AudioEditorComponent;
@@ -82,6 +122,7 @@ describe('AudioEditorComponent', () => {
     localStorage.removeItem('gpc_token');
     MockAudioContext.instances = [];
     vi.stubGlobal('AudioContext', MockAudioContext);
+    vi.stubGlobal('OfflineAudioContext', MockOfflineAudioContext);
     vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:track-preview');
     vi.spyOn(URL, 'revokeObjectURL');
     canvasFillStyles = [];
@@ -166,6 +207,187 @@ describe('AudioEditorComponent', () => {
     expect(component.audioUrl()).toBe('blob:track-preview');
     expect(fixture.nativeElement.querySelector('.waveform')).not.toBeNull();
     expect(fixture.nativeElement.textContent).toContain('Selected: Blue Train');
+
+    const instructionsButton = root.querySelector(
+      '.instructions-toggle',
+    ) as HTMLButtonElement | null;
+    expect(instructionsButton?.textContent).toContain('Instructions');
+    expect(root.querySelector('#editor-instructions')).toBeNull();
+
+    instructionsButton?.click();
+    fixture.detectChanges();
+    expect(component.instructionsOpen()).toBe(true);
+    expect(instructionsButton?.getAttribute('aria-expanded')).toBe('true');
+    expect(root.querySelector('#editor-instructions')).not.toBeNull();
+    expect(root.querySelector('#editor-instructions')?.textContent).toContain(
+      'These instructions are also available in the Save Audio panel.',
+    );
+    expect(root.querySelector('#editor-instructions')?.textContent).toContain(
+      'Replace the selected track’s original audio',
+    );
+
+    instructionsButton?.click();
+    fixture.detectChanges();
+    expect(component.instructionsOpen()).toBe(false);
+    expect(root.querySelector('#editor-instructions')).toBeNull();
+
+    const saveButton = root.querySelector('.save-audio-button') as HTMLButtonElement | null;
+    expect(saveButton?.textContent).toContain('Save Audio');
+    expect(saveButton?.parentElement?.classList.contains('editing-history')).toBe(true);
+    saveButton?.click();
+    fixture.detectChanges();
+    expect(component.saveDialogOpen()).toBe(true);
+    expect(root.querySelector('[role="dialog"]')?.textContent).toContain(
+      'Where should the edited audio be saved?',
+    );
+    expect(root.querySelector('.save-dialog-instructions')?.textContent).toContain(
+      'Close this panel by clicking outside it',
+    );
+    expect(root.querySelector('#edited-track-title')).not.toBeNull();
+
+    const replaceOption = root.querySelector(
+      'input[name="save-mode"][value="replace"]',
+    ) as HTMLInputElement | null;
+    replaceOption?.click();
+    fixture.detectChanges();
+    expect(component.saveMode()).toBe('replace');
+    expect(root.querySelector('#edited-track-title')).toBeNull();
+    expect(root.textContent).toContain('This replaces the selected track’s audio.');
+
+    const cancelButton = root.querySelector(
+      '.save-dialog-actions button[type="button"]',
+    ) as HTMLButtonElement | null;
+    cancelButton?.click();
+    fixture.detectChanges();
+    expect(component.saveDialogOpen()).toBe(false);
+
+    saveButton?.click();
+    fixture.detectChanges();
+    root.querySelector<HTMLDivElement>('.save-dialog-backdrop')?.click();
+    fixture.detectChanges();
+    expect(component.saveDialogOpen()).toBe(false);
+  });
+
+  it('exports edited audio as a separate library track with its name and optional cover', async () => {
+    http.expectOne('/api/tracks?page=1&limit=20').flush({
+      items: [track],
+      page: 1,
+      limit: 20,
+      total: 1,
+      pages: 1,
+    });
+    fixture.detectChanges();
+
+    const root = fixture.nativeElement as HTMLElement;
+    const select = root.querySelector('#library-track') as HTMLSelectElement;
+    select.value = track.id;
+    select.dispatchEvent(new Event('change'));
+    fixture.detectChanges();
+    http.expectOne('/api/tracks/track-123/audio').flush(new Blob(['source'], { type: 'audio/mpeg' }));
+    await vi.waitFor(() => expect(component.waveformPeaks().length).toBeGreaterThan(0));
+    fixture.detectChanges();
+
+    root.querySelector<HTMLButtonElement>('.save-audio-button')?.click();
+    fixture.detectChanges();
+    const titleInput = root.querySelector<HTMLInputElement>('#edited-track-title');
+    const coverInput = root.querySelector<HTMLInputElement>('#edited-track-cover');
+    expect(titleInput).not.toBeNull();
+    expect(coverInput).not.toBeNull();
+
+    if (!titleInput || !coverInput) {
+      throw new Error('Expected separate-track title and cover inputs.');
+    }
+
+    titleInput.value = 'Blue Train Mix';
+    titleInput.dispatchEvent(new Event('input', { bubbles: true }));
+    const cover = new File(['cover'], 'cover.png', { type: 'image/png' });
+    Object.defineProperty(coverInput, 'files', { value: [cover] });
+    coverInput.dispatchEvent(new Event('change', { bubbles: true }));
+
+    root.querySelector<HTMLFormElement>('.save-dialog')?.dispatchEvent(
+      new Event('submit', { bubbles: true, cancelable: true }),
+    );
+    const uploadRequest = await vi.waitFor(() => http.expectOne('/api/tracks'));
+    expect(uploadRequest.request.method).toBe('POST');
+    const uploadBody = uploadRequest.request.body as FormData;
+    expect(uploadBody.get('title')).toBe('Blue Train Mix');
+    expect((uploadBody.get('audio') as File).type).toBe('audio/wav');
+    expect(uploadBody.get('cover')).toBe(cover);
+
+    const createdTrack: Track = {
+      ...track,
+      id: 'track-456',
+      title: 'Blue Train Mix',
+      originalName: 'Blue Train Mix.wav',
+      mimeType: 'audio/wav',
+      size: 1004,
+      cover: { originalName: 'cover.png', mimeType: 'image/png' },
+    };
+    uploadRequest.flush(createdTrack);
+    http.expectOne('/api/tracks?page=1&limit=20').flush({
+      items: [createdTrack, track],
+      page: 1,
+      limit: 20,
+      total: 2,
+      pages: 1,
+    });
+    fixture.detectChanges();
+
+    expect(component.saveSuccess()).toBe('New audio file successfully created');
+    expect(root.textContent).toContain('New audio file successfully created');
+    expect(select.options[1].textContent).toContain('Blue Train Mix');
+  });
+
+  it('replaces the selected track audio and reports success', async () => {
+    http.expectOne('/api/tracks?page=1&limit=20').flush({
+      items: [track],
+      page: 1,
+      limit: 20,
+      total: 1,
+      pages: 1,
+    });
+    fixture.detectChanges();
+
+    const root = fixture.nativeElement as HTMLElement;
+    const select = root.querySelector('#library-track') as HTMLSelectElement;
+    select.value = track.id;
+    select.dispatchEvent(new Event('change'));
+    fixture.detectChanges();
+    http.expectOne('/api/tracks/track-123/audio').flush(new Blob(['source'], { type: 'audio/mpeg' }));
+    await vi.waitFor(() => expect(component.waveformPeaks().length).toBeGreaterThan(0));
+    fixture.detectChanges();
+
+    root.querySelector<HTMLButtonElement>('.save-audio-button')?.click();
+    fixture.detectChanges();
+    root
+      .querySelector<HTMLInputElement>('input[name="save-mode"][value="replace"]')
+      ?.click();
+    fixture.detectChanges();
+    root.querySelector<HTMLFormElement>('.save-dialog')?.dispatchEvent(
+      new Event('submit', { bubbles: true, cancelable: true }),
+    );
+
+    const replaceRequest = await vi.waitFor(() =>
+      http.expectOne('/api/tracks/track-123/audio'),
+    );
+    expect(replaceRequest.request.method).toBe('PUT');
+    expect((replaceRequest.request.body as FormData).get('audio')).toBeInstanceOf(File);
+
+    const updatedTrack: Track = {
+      ...track,
+      originalName: 'Blue Train.wav',
+      mimeType: 'audio/wav',
+      size: 1004,
+    };
+    replaceRequest.flush(updatedTrack);
+    http.expectOne('/api/tracks/track-123/audio').flush(
+      new Blob(['edited WAV'], { type: 'audio/wav' }),
+    );
+    await vi.waitFor(() => expect(component.waveformPeaks().length).toBeGreaterThan(0));
+    fixture.detectChanges();
+
+    expect(component.saveSuccess()).toBe('Editted audio successfully saved on the original file');
+    expect(root.textContent).toContain('Editted audio successfully saved on the original file');
   });
 
   it('shows a clear message when opened directly with an empty library', () => {

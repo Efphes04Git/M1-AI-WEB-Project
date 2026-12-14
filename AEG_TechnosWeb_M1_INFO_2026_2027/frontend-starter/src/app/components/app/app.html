@@ -1,17 +1,65 @@
 <header>
   <div>
-    <b>Guitar Practice Cloud</b>
-    <small> Le cloud qui manque à votre ampli</small>
+    <b>Guitar Practice Cloud</b>&nbsp;
+    <small>{{ 'The cloud your amp is missing' | translate }}</small>
   </div>
-  <nav aria-label="Navigation principale">
-    @if (auth.token()) {
-      <a routerLink="/tracks">Backing tracks</a>
-      <a routerLink="/profile">Profil</a>
-      <button type="button" (click)="logout()">Déconnexion</button>
-    } @else {
-      <a routerLink="/login">Connexion</a>
-      <a routerLink="/register">Créer un compte</a>
-    }
+  <nav [attr.aria-label]="'Main navigation' | translate">
+    <div class="nav-primary">
+      @if (auth.token()) {
+        <a routerLink="/tracks">{{ 'Backing tracks' | translate }}</a>
+        <a routerLink="/profile">{{ 'Profile' | translate }}</a>
+      } @else {
+        <a routerLink="/login">{{ 'Login' | translate }}</a>
+        <a routerLink="/register">{{ 'Create an account' | translate }}</a>
+      }
+    </div>
+    <div class="nav-actions">
+      @if (auth.token()) {
+        <button type="button" (click)="logout()">{{ 'Logout' | translate }}</button>
+      }
+      <div class="language-switcher">
+        <button
+          type="button"
+          class="language-button"
+          [attr.aria-expanded]="languageMenuOpen()"
+          aria-controls="language-menu"
+          (click)="toggleLanguageMenu()"
+        >
+          {{ 'Language' | translate }}
+        </button>
+        @if (languageMenuOpen()) {
+          <div
+            id="language-menu"
+            class="language-menu"
+            role="group"
+            [attr.aria-label]="'Choose language' | translate"
+          >
+            <button type="button" (click)="selectLanguage('en')">
+              <span>English</span>
+              <img
+                class="language-flag"
+                src="/English_Lang_Flag.png"
+                alt=""
+                aria-hidden="true"
+                width="22"
+                height="12"
+              />
+            </button>
+            <button type="button" (click)="selectLanguage('fr')">
+              <span>Français</span>
+              <img
+                class="language-flag"
+                src="/French_Lang_Flag.png"
+                alt=""
+                aria-hidden="true"
+                width="22"
+                height="12"
+              />
+            </button>
+          </div>
+        }
+      </div>
+    </div>
   </nav>
 </header>
 

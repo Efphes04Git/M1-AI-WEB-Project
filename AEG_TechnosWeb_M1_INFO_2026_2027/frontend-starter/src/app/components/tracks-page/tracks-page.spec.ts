@@ -172,10 +172,10 @@ describe('TracksPageComponent TP3 operations', () => {
 
     expect(component.uploadLoading()).toBe(false);
     expect(component.title.enabled).toBe(true);
-    expect(component.uploadError()).toBe('Format audio non accepté');
+    expect(component.uploadError()).toBe('Audio format is not supported.');
 
     fixture.detectChanges();
     const errorMessage = fixture.nativeElement.querySelector('[role="alert"]');
-    expect(errorMessage?.textContent).toContain('Format audio non accepté');
+    expect(errorMessage?.textContent).toContain('Audio format is not supported.');
   });
 });

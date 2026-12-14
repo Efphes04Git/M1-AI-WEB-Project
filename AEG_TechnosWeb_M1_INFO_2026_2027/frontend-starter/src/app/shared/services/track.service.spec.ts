@@ -109,6 +109,23 @@ describe('TrackService and auth interceptor', () => {
     expect(completed).toBe(true);
   });
 
+  it('replaces a track audio file using the audio resource URL', () => {
+    const file = new File(['edited audio'], 'edited.wav', { type: 'audio/wav' });
+    let received: Track | undefined;
+
+    service.replaceAudio(track.id, file).subscribe((response) => {
+      received = response;
+    });
+
+    const request = http.expectOne('/api/tracks/track-123/audio');
+    expect(request.request.method).toBe('PUT');
+    expect(request.request.body).toBeInstanceOf(FormData);
+    expect((request.request.body as FormData).get('audio')).toBeInstanceOf(File);
+    request.flush(track);
+
+    expect(received).toEqual(track);
+  });
+
   it('adds a bearer authorization header when a token exists', () => {
     auth.token.set('unit-test-token');
 

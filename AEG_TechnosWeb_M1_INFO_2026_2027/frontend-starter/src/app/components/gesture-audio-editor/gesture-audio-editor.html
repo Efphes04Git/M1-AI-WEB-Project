@@ -1,8 +1,8 @@
 <section class="gesture-editor-page">
   <div class="hero">
-    <p class="eyebrow">STUDIO GESTUEL MEDIAPIPE</p>
-    <h1>Éditeur audio par gestes</h1>
-    <p>Pilotez la lecture, le volume, la sélection, les fondus et la distortion Rock avec vos mains.</p>
+    <p class="eyebrow">{{ 'Gesture studio' | translate }}</p>
+    <h1>{{ 'Gesture-controlled audio editor' | translate }}</h1>
+    <p>{{ 'Control playback, volume, selection, fades, and Rock distortion with your hands.' | translate }}</p>
   </div>
 
   <article class="card">
@@ -12,9 +12,9 @@
           routerLink="/editor"
           [queryParams]="selectedTrackId() ? { trackId: selectedTrackId() } : null"
         >
-          ← Éditeur classique
+          ← {{ 'Classic editor' | translate }}
         </a>
-        <a routerLink="/tracks">Ma bibliothèque</a>
+        <a routerLink="/tracks">{{ 'My library' | translate }}</a>
       </div>
 
       <button
@@ -23,7 +23,7 @@
         [class.active]="handControl.isRunning()"
         (click)="toggleCamera()"
       >
-        {{ handControl.isRunning() ? '⏹ Couper la caméra' : '🎥 Activer la caméra MediaPipe' }}
+        {{ (handControl.isRunning() ? '⏹ Turn camera off' : '🎥 Activate MediaPipe camera') | translate }}
       </button>
     </div>
 
@@ -43,18 +43,18 @@
       <p class="error" role="alert">{{ error() }}</p>
     }
     @if (handControl.error()) {
-      <p class="error" role="alert">{{ handControl.error() }}</p>
+      <p class="error" role="alert">{{ handControl.error() | translate }}</p>
     }
 
     <div class="track-picker">
-      <label for="gesture-track-select">Piste audio</label>
+      <label for="gesture-track-select">{{ 'Audio track' | translate }}</label>
       <select
         id="gesture-track-select"
         [value]="selectedTrackId()"
         (change)="selectTrack($event)"
         [disabled]="loading()"
       >
-        <option value="">Choisir une piste…</option>
+        <option value="">{{ 'Select a track…' | translate }}</option>
         @for (track of tracks(); track track.id) {
           <option [value]="track.id">{{ track.title }} — {{ track.originalName }}</option>
         }
@@ -69,14 +69,14 @@
           <canvas #overlayCanvas class="overlay-canvas"></canvas>
           @if (!handControl.isRunning()) {
             <div class="camera-placeholder">
-              <p>Cliquez sur <strong>Activer la caméra MediaPipe</strong> pour contrôler l’audio par gestes.</p>
+              <p>{{ 'Click' | translate }} <strong>{{ 'Activate MediaPipe camera' | translate }}</strong> {{ 'to control audio with gestures.' | translate }}</p>
             </div>
           }
         </div>
 
         <div class="status-strip">
           <span class="status-pill" [attr.data-status]="handControl.status()">
-            MediaPipe : {{ handControl.status() }}
+            MediaPipe: {{ handControl.status() | translate }}
           </span>
           <span class="action-pill" role="status">{{ lastGestureAction() }}</span>
         </div>
@@ -85,44 +85,44 @@
       <section class="audio-stage">
         <div class="audio-metrics">
           <div class="metric">
-            <span class="metric-label">Volume Master</span>
+            <span class="metric-label">{{ 'Master volume' | translate }}</span>
             <strong>{{ formatDb(masterDb()) }}</strong>
           </div>
           <div class="metric" [class.rock-on]="rockDistortion()">
-            <span class="metric-label">Distortion Rock</span>
-            <strong>{{ rockDistortion() ? '🤘 ACTIVE' : 'OFF' }}</strong>
+            <span class="metric-label">{{ 'Rock distortion' | translate }}</span>
+            <strong>{{ (rockDistortion() ? '🤘 ACTIVE' : 'OFF') | translate }}</strong>
           </div>
           <div class="metric">
-            <span class="metric-label">Position</span>
+            <span class="metric-label">{{ 'Position' | translate }}</span>
             <strong>{{ formatTime(currentTime()) }} / {{ formatTime(duration()) }}</strong>
           </div>
         </div>
 
         @if (audioLoading() || waveformLoading()) {
-          <p role="status">Chargement de la piste et de la forme d’onde…</p>
+          <p role="status">{{ 'Loading track and waveform…' | translate }}</p>
         }
         @if (audioError()) {
           <p class="error" role="alert">{{ audioError() }}</p>
         }
 
-        <canvas #waveformCanvas class="waveform" aria-label="Forme d’onde audio"></canvas>
+        <canvas #waveformCanvas class="waveform" [attr.aria-label]="'Audio waveform' | translate"></canvas>
 
         @if (selectedRange(); as range) {
           <p class="selection-badge" role="status">
-            Sélection : <strong>{{ formatTime(range.start) }} – {{ formatTime(range.end) }}</strong>
+            {{ 'Selection:' | translate }} <strong>{{ formatTime(range.start) }} – {{ formatTime(range.end) }}</strong>
             ({{ formatDb(range.db) }})
           </p>
         }
 
         <div class="controls-row">
           <button type="button" (click)="togglePlayback()" [disabled]="!audioUrl()">
-            {{ isPlaying() ? '⏸ Pause' : '▶ Lecture' }}
+            {{ (isPlaying() ? '⏸ Pause' : '▶ Play') | translate }}
           </button>
-          <button type="button" (click)="stop()" [disabled]="!audioUrl()">⏹ Stop</button>
-          <button type="button" (click)="undo()" [disabled]="!canUndo()">↩ Undo</button>
-          <button type="button" (click)="redo()" [disabled]="!canRedo()">↪ Redo</button>
+          <button type="button" (click)="stop()" [disabled]="!audioUrl()">⏹ {{ 'Stop' | translate }}</button>
+          <button type="button" (click)="undo()" [disabled]="!canUndo()">↩ {{ 'Undo' | translate }}</button>
+          <button type="button" (click)="redo()" [disabled]="!canRedo()">↪ {{ 'Redo' | translate }}</button>
           <button type="button" (click)="resetAllEdits()" [disabled]="!hasAudioEdits()">
-            ⟲ Revert All
+            ⟲ {{ 'Revert all' | translate }}
           </button>
         </div>
 
@@ -132,18 +132,18 @@
       </section>
     </div>
 
-    <section class="gestures-legend" aria-label="Guide des gestes MediaPipe">
-      <h3>Guide des gestes</h3>
+    <section class="gestures-legend" [attr.aria-label]="'MediaPipe gesture guide' | translate">
+      <h3>{{ 'Gesture guide' | translate }}</h3>
       <div class="legend-grid">
-        <div><strong>✊ Poing</strong> : Play / Pause</div>
-        <div><strong>🤏🤏 Double Pinch</strong> : Sélection / Désélection</div>
-        <div><strong>🤏↕ Pinch vertical</strong> : Volume ±dB</div>
-        <div><strong>☝️→ / ☝️← Index</strong> : Fade In / Fade Out</div>
-        <div><strong>✌️↔ Deux doigts</strong> : Scrubbing timeline</div>
-        <div><strong>🤘 Cornes Rock</strong> : Distortion + Flammes</div>
-        <div><strong>👎 Pouce bas</strong> : Undo</div>
-        <div><strong>👍 Pouce haut</strong> : Redo</div>
-        <div><strong>👎👎 2 Pouces bas (1 s)</strong> : Revert All</div>
+        <div><strong>✊ {{ 'Clenched fist' | translate }}</strong> : {{ 'Play / Pause' | translate }}</div>
+        <div><strong>🤏🤏 {{ 'Double pinch' | translate }}</strong> : {{ 'Select / Deselect' | translate }}</div>
+        <div><strong>🤏↕ {{ 'Vertical pinch' | translate }}</strong> : {{ 'Volume ±dB' | translate }}</div>
+        <div><strong>☝️→ / ☝️← {{ 'Index finger' | translate }}</strong> : {{ 'Fade in' | translate }} / {{ 'Fade out' | translate }}</div>
+        <div><strong>✌️↔ {{ 'Two fingers' | translate }}</strong> : {{ 'Scrub timeline' | translate }}</div>
+        <div><strong>🤘 {{ 'Rock horns' | translate }}</strong> : {{ 'Distortion + Flames' | translate }}</div>
+        <div><strong>👎 {{ 'Thumb down' | translate }}</strong> : {{ 'Undo' | translate }}</div>
+        <div><strong>👍 {{ 'Thumb up' | translate }}</strong> : {{ 'Redo' | translate }}</div>
+        <div><strong>👎👎 {{ 'Two thumbs down (1 s)' | translate }}</strong> : {{ 'Revert all' | translate }}</div>
       </div>
     </section>
   </article>

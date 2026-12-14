@@ -1,3 +1,4 @@
+import { HttpErrorResponse, HttpEventType } from '@angular/common/http';
 import {
   Component,
   computed,
@@ -19,6 +20,7 @@ import {
   linearGainAt,
   mergeGainRange,
 } from '../../shared/audio/audio-automation';
+import { encodeAudioBufferAsWav } from '../../shared/audio/audio-wav-encoder';
 import {
   AudioEditsSnapshot,
   cloneGainRanges,
@@ -32,6 +34,8 @@ import {
 } from '../../shared/audio/audio-editor.models';
 import { renderWaveformCanvas } from '../../shared/audio/audio-waveform-renderer';
 import { Track } from '../../shared/models/track.model';
+import { TranslatePipe } from '../../shared/pipes/translate.pipe';
+import { LanguageService } from '../../shared/services/language.service';
 import { TrackService } from '../../shared/services/track.service';
 import { apiErrorMessage } from '../../shared/utils/api-error';
 
@@ -44,12 +48,13 @@ interface RangeEditorDrag {
 }
 
 @Component({
-  imports: [RouterLink],
+  imports: [RouterLink, TranslatePipe],
   templateUrl: './audio-editor.html',
   styleUrl: './audio-editor.css',
 })
 export class AudioEditorComponent implements OnDestroy {
   private readonly service = inject(TrackService);
+  private readonly language = inject(LanguageService);
   private readonly destroyRef = inject(DestroyRef);
   private readonly route = inject(ActivatedRoute);
   private audioLoadVersion = 0;
@@ -58,6 +63,7 @@ export class AudioEditorComponent implements OnDestroy {
   private waveformCanvas?: HTMLCanvasElement;
   private waveformResizeObserver?: ResizeObserver;
   private audioContext?: AudioContext;
+  private decodedAudioBuffer?: AudioBuffer;
   private mediaSource?: MediaElementAudioSourceNode;
   private distortionNode?: WaveShaperNode;
   private masterGain?: GainNode;
@@ -103,6 +109,14 @@ export class AudioEditorComponent implements OnDestroy {
   readonly audioError = signal('');
   readonly waveformError = signal('');
   readonly playbackError = signal('');
+  readonly instructionsOpen = signal(false);
+  readonly saveDialogOpen = signal(false);
+  readonly saveMode = signal<'replace' | 'separate'>('separate');
+  readonly editedTrackTitle = signal('');
+  readonly editedTrackCover = signal<File | null>(null);
+  readonly savingAudio = signal(false);
+  readonly saveError = signal('');
+  readonly saveSuccess = signal('');
   readonly audioUrl = signal('');
   readonly waveformPeaks = signal<number[]>([]);
   readonly gainRanges = signal<GainRange[]>([]);
@@ -191,7 +205,9 @@ export class AudioEditorComponent implements OnDestroy {
           console.error('[AudioEditor] Impossible de charger la bibliothèque', error);
           this.loading.set(false);
           this.error.set(
-            apiErrorMessage(error, 'Unable to load your audio library. Please try again.'),
+            this.language.translate(
+              apiErrorMessage(error, 'Unable to load your audio library. Please try again.'),
+            ),
           );
         },
       });
@@ -236,7 +252,9 @@ export class AudioEditorComponent implements OnDestroy {
           console.error('[AudioEditor] Impossible de charger la piste', error);
           this.audioLoading.set(false);
           this.audioError.set(
-            apiErrorMessage(error, 'Unable to load this audio file. Please try again.'),
+            this.language.translate(
+              apiErrorMessage(error, 'Unable to load this audio file. Please try again.'),
+            ),
           );
         },
       });
@@ -258,7 +276,9 @@ export class AudioEditorComponent implements OnDestroy {
       await player.play();
     } catch (error) {
       console.error('[AudioEditor] Lecture impossible', error);
-      this.playbackError.set('Unable to play this track in the current browser.');
+      this.playbackError.set(
+        this.language.translate('Unable to play this track in the current browser.'),
+      );
     }
   }
 
@@ -347,7 +367,7 @@ export class AudioEditorComponent implements OnDestroy {
 
   onAudioError(): void {
     if (this.audioUrl()) {
-      this.audioError.set('The browser could not play this audio file.');
+      this.audioError.set(this.language.translate('The browser could not play this audio file.'));
       this.isPlaying.set(false);
     }
   }
@@ -550,6 +570,126 @@ export class AudioEditorComponent implements OnDestroy {
 
   toggleRockDistortion(): void {
     this.setRockDistortion(!this.rockDistortion());
+  }
+
+  toggleInstructions(): void {
+    this.instructionsOpen.update((open) => !open);
+  }
+
+  openSaveDialog(): void {
+    const track = this.selectedTrack();
+    if (!track || !this.decodedAudioBuffer) {
+      return;
+    }
+
+    this.saveMode.set('separate');
+    this.editedTrackTitle.set(`${track.title} ${this.language.translate('(edited)')}`);
+    this.editedTrackCover.set(null);
+    this.saveError.set('');
+    this.saveSuccess.set('');
+    this.saveDialogOpen.set(true);
+  }
+
+  closeSaveDialog(): void {
+    if (!this.savingAudio()) {
+      this.saveDialogOpen.set(false);
+      this.saveError.set('');
+    }
+  }
+
+  updateSaveMode(event: Event): void {
+    const input = event.target;
+    if (
+      input instanceof HTMLInputElement &&
+      (input.value === 'replace' || input.value === 'separate')
+    ) {
+      this.saveMode.set(input.value);
+      this.saveError.set('');
+    }
+  }
+
+  updateEditedTrackTitle(event: Event): void {
+    const input = event.target;
+    if (input instanceof HTMLInputElement) {
+      this.editedTrackTitle.set(input.value);
+    }
+  }
+
+  updateEditedTrackCover(event: Event): void {
+    const input = event.target;
+    if (input instanceof HTMLInputElement) {
+      this.editedTrackCover.set(input.files?.[0] ?? null);
+    }
+  }
+
+  saveEditedAudio(): void {
+    if (this.savingAudio()) {
+      return;
+    }
+
+    const track = this.selectedTrack();
+    if (!track || !this.decodedAudioBuffer) {
+      this.saveError.set(this.language.translate('Load an audio track before saving edits.'));
+      return;
+    }
+
+    const mode = this.saveMode();
+    const title = mode === 'replace' ? track.title : this.editedTrackTitle().trim();
+    if (mode === 'separate' && !title) {
+      this.saveError.set(this.language.translate('Enter a name for the new audio file.'));
+      return;
+    }
+
+    this.commitMasterDbChange();
+    this.saveError.set('');
+    this.savingAudio.set(true);
+
+    void this.createEditedWavFile(title)
+      .then((file) => {
+        if (mode === 'replace') {
+          this.service
+            .replaceAudio(track.id, file)
+            .pipe(takeUntilDestroyed(this.destroyRef))
+            .subscribe({
+              next: (updatedTrack) => {
+                this.tracks.update((tracks) =>
+                  tracks.map((item) => (item.id === updatedTrack.id ? updatedTrack : item)),
+                );
+                this.completeAudioSave('Editted audio successfully saved on the original file');
+                this.selectTrackById(updatedTrack.id);
+              },
+              error: (error: unknown) =>
+                this.reportAudioSaveError(error, 'Could not replace the original audio file.'),
+            });
+          return;
+        }
+
+        this.service
+          .upload(file, title, this.editedTrackCover() ?? undefined)
+          .pipe(takeUntilDestroyed(this.destroyRef))
+          .subscribe({
+            next: (event) => {
+              if (event.type !== HttpEventType.Response) {
+                return;
+              }
+              if (!event.body) {
+                this.reportAudioSaveError(
+                  new Error('The server did not return the saved audio file.'),
+                  'Could not create the new audio file.',
+                );
+                return;
+              }
+
+              this.completeAudioSave('New audio file successfully created');
+              this.load(1);
+            },
+            error: (error: unknown) =>
+              this.reportAudioSaveError(error, 'Could not create the new audio file.'),
+          });
+      })
+      .catch((error: unknown) =>
+        this.reportAudioSaveError(error, 'Could not render the edited audio as WAV.'),
+      );
   }
 
   setRockDistortion(enabled: boolean): void {
@@ -779,6 +919,7 @@ export class AudioEditorComponent implements OnDestroy {
         return;
       }
 
+      this.decodedAudioBuffer = buffer;
       this.duration.set(buffer.duration);
       this.waveformPeaks.set(extractWaveformPeaks(buffer));
       this.gainRanges.set([]);
@@ -793,10 +934,91 @@ export class AudioEditorComponent implements OnDestroy {
         console.error('[AudioEditor] Impossible de générer la forme d’onde', error);
         this.waveformLoading.set(false);
         this.waveformError.set(
-          'The audio loaded, but its waveform could not be generated by this browser.',
+          this.language.translate(
+            'The audio loaded, but its waveform could not be generated by this browser.',
+          ),
         );
       }
     }
+  }
+
+  private async createEditedWavFile(title: string): Promise<File> {
+    const sourceBuffer = this.decodedAudioBuffer;
+    const OfflineAudioContextConstructor = globalThis.OfflineAudioContext;
+    if (!sourceBuffer) {
+      throw new Error('The selected audio is not ready to export.');
+    }
+    if (!OfflineAudioContextConstructor) {
+      throw new Error('This browser does not support rendering edited audio.');
+    }
+
+    const renderingContext = new OfflineAudioContextConstructor({
+      numberOfChannels: sourceBuffer.numberOfChannels,
+      length: sourceBuffer.length,
+      sampleRate: sourceBuffer.sampleRate,
+    });
+    const source = renderingContext.createBufferSource();
+    source.buffer = sourceBuffer;
+
+    let outputNode: AudioNode = source;
+    if (this.rockDistortion()) {
+      const distortion = renderingContext.createWaveShaper();
+      distortion.curve = createDistortionCurve(70);
+      distortion.oversample = '4x';
+      source.connect(distortion);
+      outputNode = distortion;
+    }
+
+    const gainNode = renderingContext.createGain();
+    const masterDb = this.masterDb();
+    const gainRanges = this.gainRanges();
+    gainNode.gain.setValueAtTime(linearGainAt(0, masterDb, gainRanges), 0);
+    for (const event of buildGainAutomationEvents(
+      masterDb,
+      gainRanges,
+      0,
+      sourceBuffer.duration,
+    )) {
+      if (event.type === 'set') {
+        gainNode.gain.setValueAtTime(event.value, event.time);
+      } else {
+        gainNode.gain.linearRampToValueAtTime(event.value, event.time);
+      }
+    }
+
+    outputNode.connect(gainNode);
+    gainNode.connect(renderingContext.destination);
+    source.start(0);
+
+    const renderedBuffer = await renderingContext.startRendering();
+    const wavBlob = encodeAudioBufferAsWav(renderedBuffer);
+    const safeTitle =
+      title
+        .trim()
+        .replace(/[\\/:*?"<>|]/g, '-')
+        .replace(/\s+/g, ' ')
+        .replace(/[. ]+$/g, '') || 'edited-audio';
+    return new File([wavBlob], `${safeTitle}.wav`, { type: 'audio/wav' });
+  }
+
+  private completeAudioSave(message: string): void {
+    this.savingAudio.set(false);
+    this.saveDialogOpen.set(false);
+    this.saveError.set('');
+    this.saveSuccess.set(this.language.translate(message));
+    this.editedTrackCover.set(null);
+  }
+
+  private reportAudioSaveError(error: unknown, fallback: string): void {
+    console.error('[AudioEditor] Saving edited audio failed', error);
+    this.savingAudio.set(false);
+    const message =
+      error instanceof HttpErrorResponse
+        ? apiErrorMessage(error, fallback)
+        : error instanceof Error
+          ? error.message
+          : fallback;
+    this.saveError.set(this.language.translate(message));
   }
 
   private drawWaveform(): void {
@@ -944,6 +1166,7 @@ export class AudioEditorComponent implements OnDestroy {
 
   private clearAudio(): void {
     this.audioLoadVersion++;
+    this.decodedAudioBuffer = undefined;
     this.stop();
     this.releaseAudioUrl();
     this.audioLoading.set(false);

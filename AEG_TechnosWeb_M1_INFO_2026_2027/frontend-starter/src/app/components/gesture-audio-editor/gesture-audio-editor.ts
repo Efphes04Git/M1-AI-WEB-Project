@@ -27,23 +27,26 @@ import {
   TRACKS_PER_PAGE,
 } from '../../shared/audio/audio-editor.models';
 import { renderWaveformCanvas } from '../../shared/audio/audio-waveform-renderer';
+import { TranslatePipe } from '../../shared/pipes/translate.pipe';
 import { GestureEffectsOverlay } from '../../shared/hand-control/gestureEffectsOverlay';
 import { HandControlService } from '../../shared/hand-control/hand-control.service';
 import { RockShaderEffect } from '../../shared/hand-control/rockShaderEffect';
 import { HandTracker } from '../../shared/hand-control/tracker';
 import type { FrameData, GestureActionBindings } from '../../shared/hand-control/types';
 import { Track } from '../../shared/models/track.model';
+import { LanguageService } from '../../shared/services/language.service';
 import { TrackService } from '../../shared/services/track.service';
 import { apiErrorMessage } from '../../shared/utils/api-error';
 
 @Component({
-  imports: [RouterLink],
+  imports: [RouterLink, TranslatePipe],
   providers: [HandControlService],
   templateUrl: './gesture-audio-editor.html',
   styleUrl: './gesture-audio-editor.css',
 })
 export class GestureAudioEditorComponent implements OnDestroy {
   private readonly trackService = inject(TrackService);
+  private readonly language = inject(LanguageService);
   private readonly route = inject(ActivatedRoute);
   private readonly destroyRef = inject(DestroyRef);
   readonly handControl = inject(HandControlService);
@@ -110,7 +113,7 @@ export class GestureAudioEditorComponent implements OnDestroy {
   readonly playbackPercent = computed(() =>
     this.duration() > 0 ? (this.currentTime() / this.duration()) * 100 : 0,
   );
-  readonly lastGestureAction = signal('En attente d’un geste…');
+  readonly lastGestureAction = signal(this.language.translate('Waiting for a gesture…'));
   readonly revertAllProgress = signal(0);
 
   private readonly undoHistory = signal<AudioEditsSnapshot[]>([]);
@@ -163,7 +166,9 @@ export class GestureAudioEditorComponent implements OnDestroy {
         error: (err: unknown) => {
           this.loading.set(false);
           this.error.set(
-            apiErrorMessage(err, 'Impossible de charger votre bibliothèque audio.'),
+            this.language.translate(
+              apiErrorMessage(err, 'Unable to load your audio library.'),
+            ),
           );
         },
       });
@@ -199,7 +204,9 @@ export class GestureAudioEditorComponent implements OnDestroy {
         error: (err: unknown) => {
           if (requestVersion !== this.audioLoadVersion) return;
           this.audioLoading.set(false);
-          this.audioError.set(apiErrorMessage(err, 'Impossible de charger cette piste audio.'));
+          this.audioError.set(
+            this.language.translate(apiErrorMessage(err, 'Unable to load this audio file.')),
+          );
         },
       });
   }
@@ -235,7 +242,9 @@ export class GestureAudioEditorComponent implements OnDestroy {
           },
         },
       );
-      this.lastGestureAction.set('Caméra active — maintenez un geste ~0.3 s pour déclencher');
+      this.lastGestureAction.set(
+        this.language.translate('Camera active — hold a gesture for ~0.3 s to trigger'),
+      );
     } catch {
       this.rockShader?.dispose();
       this.rockShader = null;
@@ -269,7 +278,11 @@ export class GestureAudioEditorComponent implements OnDestroy {
       this.scheduleGainAutomation();
       await player.play();
     } catch {
-      this.playbackError.set('Lecture impossible dans ce navigateur (cliquez une fois pour autoriser l’audio).');
+      this.playbackError.set(
+        this.language.translate(
+          'Playback is unavailable in this browser (click once to allow audio).',
+        ),
+      );
     }
   }
 
@@ -501,13 +514,15 @@ export class GestureAudioEditorComponent implements OnDestroy {
       onPlayPause: (ev) => {
         this.togglePlayback();
         this.effectsOverlay.triggerPlayPause(ev.timestamp);
-        this.lastGestureAction.set(this.isPlaying() ? '✊ Lecture' : '✊ Pause');
+        this.lastGestureAction.set(
+          this.language.translate(this.isPlaying() ? '✊ Play' : '✊ Pause'),
+        );
       },
       onSelectionChange: (sel) => {
         this.setSelectionNormalized(sel.left, sel.right);
         this.effectsOverlay.setSelection(sel.left, sel.right, sel.isJoined);
         this.lastGestureAction.set(
-          `🤏🤏 Sélection : ${this.formatTime(sel.left * this.duration())} – ${this.formatTime(sel.right * this.duration())}`,
+          `${this.language.translate('🤏🤏 Selection:')} ${this.formatTime(sel.left * this.duration())} – ${this.formatTime(sel.right * this.duration())}`,
         );
       },
       onSelectionClear: (ev) => {
@@ -517,7 +532,7 @@ export class GestureAudioEditorComponent implements OnDestroy {
           ? (ev.selectionBounds[0] + ev.selectionBounds[1]) / 2
           : 0.5;
         this.effectsOverlay.triggerSelectionClear(centerX, ev.timestamp);
-        this.lastGestureAction.set('🤏🤏 Sélection effacée');
+        this.lastGestureAction.set(this.language.translate('🤏🤏 Selection cleared'));
       },
       onDualPinchEnd: () => {
         this.effectsOverlay.clearActiveSelection();
@@ -534,7 +549,7 @@ export class GestureAudioEditorComponent implements OnDestroy {
           this.adjustVolumeByDb(step, false);
           this.effectsOverlay.triggerVolume(step, vol.timestamp);
           this.lastGestureAction.set(
-            `🤏↕ Volume : ${this.formatDb(this.selectedRange()?.db ?? this.masterDb())}`,
+            `${this.language.translate('🤏↕ Volume:')} ${this.formatDb(this.selectedRange()?.db ?? this.masterDb())}`,
           );
         }
       },
@@ -548,30 +563,32 @@ export class GestureAudioEditorComponent implements OnDestroy {
       onFadeIn: (ev) => {
         this.applyQuickFade('in');
         this.effectsOverlay.triggerFadeIn(ev.timestamp);
-        this.lastGestureAction.set('☝️→ Fade In appliqué');
+        this.lastGestureAction.set(this.language.translate('☝️→ Fade in applied'));
       },
       onFadeOut: (ev) => {
         this.applyQuickFade('out');
         this.effectsOverlay.triggerFadeOut(ev.timestamp);
-        this.lastGestureAction.set('☝️← Fade Out appliqué');
+        this.lastGestureAction.set(this.language.translate('☝️← Fade out applied'));
       },
       onScrub: (ev) => {
         this.scrubBy(ev.delta);
         this.effectsOverlay.triggerScrub(ev.direction, 0.5, ev.timestamp);
-        this.lastGestureAction.set(`✌️↔ Scrub : ${this.formatTime(this.currentTime())}`);
+        this.lastGestureAction.set(
+          `${this.language.translate('✌️↔ Scrub:')} ${this.formatTime(this.currentTime())}`,
+        );
       },
       onRockHornsStart: (ev) => {
         this.activeRockHands.add(ev.handIndex);
         this.rockShader?.setTargetIntensity(this.activeRockHands.size >= 2 ? 1.3 : 1.0);
         this.setRockDistortion(true);
-        this.lastGestureAction.set('🤘 Mode ROCK — Distortion activée !');
+        this.lastGestureAction.set(this.language.translate('🤘 ROCK mode — distortion on!'));
       },
       onRockHornsEnd: (ev) => {
         this.activeRockHands.delete(ev.handIndex);
         if (this.activeRockHands.size === 0) {
           this.rockShader?.setTargetIntensity(0);
           this.setRockDistortion(false);
-          this.lastGestureAction.set('🤘 Mode ROCK relâché');
+          this.lastGestureAction.set(this.language.translate('🤘 ROCK mode released'));
         } else {
           this.rockShader?.setTargetIntensity(1.0);
         }
@@ -579,12 +596,12 @@ export class GestureAudioEditorComponent implements OnDestroy {
       onUndo: (ev) => {
         this.undo();
         this.effectsOverlay.triggerUndo(ev.timestamp);
-        this.lastGestureAction.set('👎 Annuler (Undo)');
+        this.lastGestureAction.set(this.language.translate('👎 Undo'));
       },
       onRedo: (ev) => {
         this.redo();
         this.effectsOverlay.triggerRedo(ev.timestamp);
-        this.lastGestureAction.set('👍 Rétablir (Redo)');
+        this.lastGestureAction.set(this.language.translate('👍 Redo'));
       },
       onRevertAllProgress: (progress) => {
         this.revertAllProgress.set(progress);
@@ -595,7 +612,9 @@ export class GestureAudioEditorComponent implements OnDestroy {
         this.revertAllProgress.set(0);
         this.effectsOverlay.setRevertProgress(0);
         this.effectsOverlay.triggerRevertConfirm(ev.timestamp);
-        this.lastGestureAction.set('👎👎 Toutes les modifications annulées !');
+        this.lastGestureAction.set(
+          this.language.translate('👎👎 All changes reverted!'),
+        );
       },
     };
   }
