@@ -34,17 +34,20 @@ import { StudioAmbientShader } from '../../shared/hand-control/studioAmbientShad
 import { HandTracker } from '../../shared/hand-control/tracker';
 import type { FrameData, GestureActionBindings } from '../../shared/hand-control/types';
 import { Track } from '../../shared/models/track.model';
+import { TranslatePipe } from '../../shared/pipes/translate.pipe';
+import { LanguageService } from '../../shared/services/language.service';
 import { TrackService } from '../../shared/services/track.service';
 import { apiErrorMessage } from '../../shared/utils/api-error';
 
 @Component({
-  imports: [RouterLink],
+  imports: [RouterLink, TranslatePipe],
   providers: [HandControlService],
   templateUrl: './gesture-audio-editor.html',
   styleUrl: './gesture-audio-editor.css',
 })
 export class GestureAudioEditorComponent implements OnDestroy {
   private readonly trackService = inject(TrackService);
+  private readonly language = inject(LanguageService);
   private readonly route = inject(ActivatedRoute);
   private readonly destroyRef = inject(DestroyRef);
   readonly handControl = inject(HandControlService);
@@ -127,7 +130,7 @@ export class GestureAudioEditorComponent implements OnDestroy {
   readonly playbackPercent = computed(() =>
     this.duration() > 0 ? (this.currentTime() / this.duration()) * 100 : 0,
   );
-  readonly lastGestureAction = signal('En attente d’un geste…');
+  readonly lastGestureAction = signal(this.t('Waiting for a gesture…'));
   readonly revertAllProgress = signal(0);
   readonly gesturesPaused = signal(false);
   readonly sensitivity = signal<'calm' | 'normal' | 'reactive'>('calm');
@@ -136,18 +139,22 @@ export class GestureAudioEditorComponent implements OnDestroy {
 
   readonly engineBadge = computed<{ state: string; label: string }>(() => {
     if (!this.handControl.isRunning()) {
-      return { state: 'idle', label: '⚪ Caméra arrêtée' };
+      return { state: 'idle', label: this.t('⚪ Camera stopped') };
     }
     if (this.gesturesPaused()) {
-      return { state: 'paused', label: '⏸ Gestes en pause' };
+      return { state: 'paused', label: this.t('⏸ Gestures paused') };
     }
-    if (this.rockDistortion() || this.activeGestureKey() === 'selection' || this.activeGestureKey() === 'volume') {
-      return { state: 'active', label: '🟠 Geste actif' };
+    if (
+      this.rockDistortion() ||
+      this.activeGestureKey() === 'selection' ||
+      this.activeGestureKey() === 'volume'
+    ) {
+      return { state: 'active', label: this.t('🟠 Active gesture') };
     }
     if (this.inCooldown()) {
-      return { state: 'cooldown', label: '⏳ Pause anti-rebond' };
+      return { state: 'cooldown', label: this.t('⏳ Cooldown') };
     }
-    return { state: 'ready', label: '🟢 Prêt' };
+    return { state: 'ready', label: this.t('🟢 Ready') };
   });
 
   private readonly undoHistory = signal<AudioEditsSnapshot[]>([]);
@@ -258,7 +265,9 @@ export class GestureAudioEditorComponent implements OnDestroy {
     this.gesturesPaused.set(next);
     this.activeGestureKey.set(null);
     this.lastGestureAction.set(
-      next ? '⏸ Reconnaissance gestuelle en pause' : '🟢 Reconnaissance gestuelle reprise',
+      next
+        ? this.t('⏸ Gesture recognition paused')
+        : this.t('🟢 Gesture recognition resumed'),
     );
   }
 
@@ -348,7 +357,7 @@ export class GestureAudioEditorComponent implements OnDestroy {
         { analyzer: config.analyzer },
       );
       this.gesturesPaused.set(false);
-      this.lastGestureAction.set('Caméra active — faites un geste devant l’objectif');
+      this.lastGestureAction.set(this.t('Camera active — make a gesture in front of the lens'));
     } catch {
       this.rockShader?.dispose();
       this.rockShader = null;
@@ -643,7 +652,7 @@ export class GestureAudioEditorComponent implements OnDestroy {
         this.effectsOverlay.triggerPlayPause(ev.timestamp);
         this.flashGesture('play-pause');
         this.markCooldown(discreteCooldown);
-        this.lastGestureAction.set(this.isPlaying() ? '✊ Lecture' : '✊ Pause');
+        this.lastGestureAction.set(this.isPlaying() ? this.t('✊ Play') : '✊ Pause');
       },
       onSelectionChange: (sel) => {
         if (this.gesturesPaused()) return;
@@ -651,7 +660,7 @@ export class GestureAudioEditorComponent implements OnDestroy {
         this.effectsOverlay.setSelection(sel.left, sel.right, sel.isJoined);
         this.flashGesture('selection', 0);
         this.lastGestureAction.set(
-          `🤏🤏 Sélection : ${this.formatTime(sel.left * this.duration())} – ${this.formatTime(sel.right * this.duration())}`,
+          `${this.t('🤏🤏 Selection:')} ${this.formatTime(sel.left * this.duration())} – ${this.formatTime(sel.right * this.duration())}`,
         );
       },
       onSelectionClear: (ev) => {
@@ -664,7 +673,7 @@ export class GestureAudioEditorComponent implements OnDestroy {
         this.effectsOverlay.triggerSelectionClear(centerX, ev.timestamp);
         this.flashGesture('selection');
         this.markCooldown(releaseCooldown);
-        this.lastGestureAction.set('🤏🤏 Sélection effacée');
+        this.lastGestureAction.set(this.t('🤏🤏 Selection cleared'));
       },
       onDualPinchEnd: () => {
         this.effectsOverlay.clearActiveSelection();
@@ -687,7 +696,7 @@ export class GestureAudioEditorComponent implements OnDestroy {
           this.effectsOverlay.triggerVolume(step, vol.timestamp);
           this.flashGesture('volume', 600);
           this.lastGestureAction.set(
-            `🤏↕ Volume : ${this.formatDb(this.selectedRange()?.db ?? this.masterDb())}`,
+            `${this.t('🤏↕ Volume:')} ${this.formatDb(this.selectedRange()?.db ?? this.masterDb())}`,
           );
         }
       },
@@ -705,7 +714,7 @@ export class GestureAudioEditorComponent implements OnDestroy {
         this.effectsOverlay.triggerFadeIn(ev.timestamp);
         this.flashGesture('fade');
         this.markCooldown(discreteCooldown);
-        this.lastGestureAction.set('☝️→ Fade In appliqué');
+        this.lastGestureAction.set(this.t('☝️→ Fade in applied'));
       },
       onFadeOut: (ev) => {
         if (this.gesturesPaused()) return;
@@ -713,7 +722,7 @@ export class GestureAudioEditorComponent implements OnDestroy {
         this.effectsOverlay.triggerFadeOut(ev.timestamp);
         this.flashGesture('fade');
         this.markCooldown(discreteCooldown);
-        this.lastGestureAction.set('☝️← Fade Out appliqué');
+        this.lastGestureAction.set(this.t('☝️← Fade out applied'));
       },
       onScrub: (ev) => {
         if (this.gesturesPaused()) return;
@@ -721,7 +730,7 @@ export class GestureAudioEditorComponent implements OnDestroy {
         const visualX = this.duration() > 0 ? this.currentTime() / this.duration() : 0.5;
         this.effectsOverlay.triggerScrub(ev.direction, visualX, ev.timestamp);
         this.flashGesture('scrub', 600);
-        this.lastGestureAction.set(`✌️↔ Scrub : ${this.formatTime(this.currentTime())}`);
+        this.lastGestureAction.set(`${this.t('✌️↔ Scrub:')} ${this.formatTime(this.currentTime())}`);
       },
       onRockHornsStart: (ev) => {
         if (this.gesturesPaused()) return;
@@ -729,7 +738,7 @@ export class GestureAudioEditorComponent implements OnDestroy {
         this.rockShader?.setTargetIntensity(this.activeRockHands.size >= 2 ? 1.3 : 1.0);
         this.setRockDistortion(true);
         this.flashGesture('rock', 0);
-        this.lastGestureAction.set('🤘 Mode ROCK — Distortion activée !');
+        this.lastGestureAction.set(this.t('🤘 ROCK mode — distortion on!'));
       },
       onRockHornsEnd: (ev) => {
         this.activeRockHands.delete(ev.handIndex);
@@ -740,7 +749,7 @@ export class GestureAudioEditorComponent implements OnDestroy {
             this.activeGestureKey.set(null);
           }
           this.markCooldown(releaseCooldown);
-          this.lastGestureAction.set('🤘 Mode ROCK relâché');
+          this.lastGestureAction.set(this.t('🤘 ROCK mode released'));
         } else {
           this.rockShader?.setTargetIntensity(1.0);
         }
@@ -751,7 +760,7 @@ export class GestureAudioEditorComponent implements OnDestroy {
         this.effectsOverlay.triggerUndo(ev.timestamp);
         this.flashGesture('undo');
         this.markCooldown(discreteCooldown);
-        this.lastGestureAction.set('👎 Annuler (Undo)');
+        this.lastGestureAction.set(this.t('👎 Undo'));
       },
       onRedo: (ev) => {
         if (this.gesturesPaused()) return;
@@ -759,7 +768,7 @@ export class GestureAudioEditorComponent implements OnDestroy {
         this.effectsOverlay.triggerRedo(ev.timestamp);
         this.flashGesture('redo');
         this.markCooldown(discreteCooldown);
-        this.lastGestureAction.set('👍 Rétablir (Redo)');
+        this.lastGestureAction.set(this.t('👍 Redo'));
       },
       onRevertAllProgress: (progress) => {
         if (this.gesturesPaused()) return;
@@ -779,9 +788,13 @@ export class GestureAudioEditorComponent implements OnDestroy {
         this.effectsOverlay.triggerRevertConfirm(ev.timestamp);
         this.flashGesture('revert-all');
         this.markCooldown(revertCooldown);
-        this.lastGestureAction.set('👎👎 Toutes les modifications annulées !');
+        this.lastGestureAction.set(this.t('👎👎 All changes reverted!'));
       },
     };
+  }
+
+  private t(key: string): string {
+    return this.language.translate(key);
   }
 
   private renderCameraOverlay(frame: FrameData): void {

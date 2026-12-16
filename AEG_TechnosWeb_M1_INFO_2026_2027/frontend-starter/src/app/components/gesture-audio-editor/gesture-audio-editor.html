@@ -21,11 +21,11 @@
           routerLink="/editor"
           [queryParams]="selectedTrackId() ? { trackId: selectedTrackId() } : null"
         >
-          ← Éditeur classique
+          ← {{ 'Classic editor' | translate }}
         </a>
         <div class="hud-title">
           <span class="live-dot" [class.on]="handControl.isRunning()"></span>
-          <h1>STUDIO GESTUEL <small>LAB // MEDIAPIPE</small></h1>
+          <h1>{{ 'GESTURE STUDIO' | translate }} <small>LAB // MEDIAPIPE</small></h1>
         </div>
       </div>
 
@@ -33,12 +33,12 @@
         <select
           id="gesture-track-select"
           class="dark-select track-select"
-          aria-label="Piste audio"
+          [attr.aria-label]="'Audio track' | translate"
           [value]="selectedTrackId()"
           (change)="selectTrack($event)"
           [disabled]="loading()"
         >
-          <option value="">Choisir une piste…</option>
+          <option value="">{{ 'Choose a track…' | translate }}</option>
           @for (track of tracks(); track track.id) {
             <option [value]="track.id">{{ track.title }} — {{ track.originalName }}</option>
           }
@@ -49,13 +49,13 @@
         <select
           id="gesture-sensitivity"
           class="dark-select"
-          aria-label="Réactivité des gestes"
+          [attr.aria-label]="'Gesture reactivity' | translate"
           [value]="sensitivity()"
           (change)="setSensitivity($event)"
         >
-          <option value="calm">Calme (recommandé)</option>
-          <option value="normal">Normal</option>
-          <option value="reactive">Réactif</option>
+          <option value="calm">{{ 'Calm (recommended)' | translate }}</option>
+          <option value="normal">{{ 'Normal' | translate }}</option>
+          <option value="reactive">{{ 'Reactive' | translate }}</option>
         </select>
 
         @if (handControl.isRunning()) {
@@ -65,7 +65,7 @@
             [class.paused-btn]="gesturesPaused()"
             (click)="toggleGesturesPaused()"
           >
-            {{ gesturesPaused() ? '▶ Reprendre' : '⏸ Pause gestes' }}
+            {{ (gesturesPaused() ? '▶ Resume' : '⏸ Pause gestures') | translate }}
           </button>
         }
 
@@ -75,17 +75,17 @@
           [class.active]="handControl.isRunning()"
           (click)="toggleCamera()"
         >
-          {{ handControl.isRunning() ? '⏹ Couper caméra' : '🎥 Activer caméra' }}
+          {{ (handControl.isRunning() ? '⏹ Turn off camera' : '🎥 Enable camera') | translate }}
         </button>
       </div>
     </header>
 
     @if (error() || handControl.error() || audioError() || playbackError()) {
       <div class="hud-alerts" role="alert">
-        @if (error()) { <span>{{ error() }}</span> }
-        @if (handControl.error()) { <span>{{ handControl.error() }}</span> }
-        @if (audioError()) { <span>{{ audioError() }}</span> }
-        @if (playbackError()) { <span>{{ playbackError() }}</span> }
+        @if (error()) { <span>{{ error() | translate }}</span> }
+        @if (handControl.error()) { <span>{{ handControl.error() | translate }}</span> }
+        @if (audioError()) { <span>{{ audioError() | translate }}</span> }
+        @if (playbackError()) { <span>{{ playbackError() | translate }}</span> }
       </div>
     }
 
@@ -106,7 +106,7 @@
           </div>
 
           <div class="camera-bottom-hud">
-            <span class="hud-chip">ENGINE // {{ handControl.status() }}</span>
+            <span class="hud-chip">ENGINE // {{ handControl.status() | translate }}</span>
             <span class="hud-action" role="status">{{ lastGestureAction() }}</span>
           </div>
 
@@ -114,9 +114,9 @@
             <div class="camera-placeholder">
               <div class="placeholder-core">
                 <span class="placeholder-glyph">✋</span>
-                <p>Activez la caméra pour entrer dans le studio expérimental</p>
+                <p>{{ 'Enable the camera to enter the experimental studio' | translate }}</p>
                 <button type="button" class="camera-btn" (click)="toggleCamera()">
-                  🎥 Lancer MediaPipe
+                  {{ '🎥 Launch MediaPipe' | translate }}
                 </button>
               </div>
             </div>
@@ -149,14 +149,14 @@
 
         <div class="waveform-bay">
           @if (audioLoading() || waveformLoading()) {
-            <p class="loading-signal" role="status">Analyse du signal audio…</p>
+            <p class="loading-signal" role="status">{{ 'Analyzing audio signal…' | translate }}</p>
           }
-          <canvas #waveformCanvas class="waveform" aria-label="Forme d’onde audio"></canvas>
+          <canvas #waveformCanvas class="waveform" [attr.aria-label]="'Audio waveform' | translate"></canvas>
         </div>
 
         @if (selectedRange(); as range) {
           <div class="selection-readout" role="status">
-            <span>ZONE ACTIVE</span>
+            <span>{{ 'ACTIVE ZONE' | translate }}</span>
             <strong>{{ formatTime(range.start) }} → {{ formatTime(range.end) }}</strong>
             <span>{{ formatDb(range.db) }}</span>
           </div>
@@ -164,16 +164,16 @@
 
         <div class="console-controls">
           <button type="button" class="console-primary" (click)="togglePlayback()" [disabled]="!audioUrl()">
-            {{ isPlaying() ? '⏸ Pause' : '▶ Lecture' }}
+            {{ (isPlaying() ? '⏸ Pause' : '▶ Play') | translate }}
           </button>
           <button type="button" class="hud-btn" (click)="stop()" [disabled]="!audioUrl()">
-            ⏹ Stop
+            ⏹ {{ 'Stop' | translate }}
           </button>
           <button type="button" class="hud-btn" (click)="undo()" [disabled]="!canUndo()">
-            ↩ Annuler
+            {{ '↩ Undo' | translate }}
           </button>
           <button type="button" class="hud-btn" (click)="redo()" [disabled]="!canRedo()">
-            ↪ Rétablir
+            {{ '↪ Redo' | translate }}
           </button>
           <button
             type="button"
@@ -181,39 +181,39 @@
             (click)="resetAllEdits()"
             [disabled]="!hasAudioEdits()"
           >
-            ⟲ Reset
+            {{ '⟲ Reset' | translate }}
           </button>
         </div>
       </aside>
     </div>
 
-    <footer class="gesture-dock" aria-label="Guide des gestes MediaPipe">
+    <footer class="gesture-dock" [attr.aria-label]="'MediaPipe gesture guide' | translate">
       <div class="dock-item" [class.active]="activeGestureKey() === 'play-pause'">
-        <strong>✊ Poing</strong><span>Play / Pause</span>
+        <strong>{{ '✊ Fist' | translate }}</strong><span>Play / Pause</span>
       </div>
       <div class="dock-item" [class.active]="activeGestureKey() === 'selection'">
-        <strong>🤏🤏 Double Pinch</strong><span>Sélection</span>
+        <strong>{{ '🤏🤏 Double Pinch' | translate }}</strong><span>{{ 'Selection' | translate }}</span>
       </div>
       <div class="dock-item" [class.active]="activeGestureKey() === 'volume'">
-        <strong>🤏↕ Pinch ↕</strong><span>Volume ±dB</span>
+        <strong>{{ '🤏↕ Pinch ↕' | translate }}</strong><span>{{ 'Volume ±dB' | translate }}</span>
       </div>
       <div class="dock-item" [class.active]="activeGestureKey() === 'fade'">
-        <strong>☝️↔ Index</strong><span>Fade In / Out</span>
+        <strong>{{ '☝️↔ Index' | translate }}</strong><span>{{ 'Fade In / Out' | translate }}</span>
       </div>
       <div class="dock-item" [class.active]="activeGestureKey() === 'scrub'">
-        <strong>✌️↔ 2 Doigts</strong><span>Scrubbing</span>
+        <strong>{{ '✌️↔ 2 Fingers' | translate }}</strong><span>{{ 'Scrubbing' | translate }}</span>
       </div>
       <div class="dock-item rock" [class.active]="activeGestureKey() === 'rock'">
-        <strong>🤘 Rock</strong><span>Distortion + Feu</span>
+        <strong>{{ '🤘 Rock' | translate }}</strong><span>{{ 'Distortion + Fire' | translate }}</span>
       </div>
       <div class="dock-item" [class.active]="activeGestureKey() === 'undo'">
-        <strong>👎 Pouce bas</strong><span>Undo</span>
+        <strong>{{ '👎 Thumb down' | translate }}</strong><span>{{ 'Undo' | translate }}</span>
       </div>
       <div class="dock-item" [class.active]="activeGestureKey() === 'redo'">
-        <strong>👍 Pouce haut</strong><span>Redo</span>
+        <strong>{{ '👍 Thumb up' | translate }}</strong><span>{{ 'Redo' | translate }}</span>
       </div>
       <div class="dock-item" [class.active]="activeGestureKey() === 'revert-all'">
-        <strong>👎👎 2 Pouces (1 s)</strong><span>Revert All</span>
+        <strong>{{ '👎👎 2 Thumbs (1 s)' | translate }}</strong><span>{{ 'Revert All' | translate }}</span>
       </div>
     </footer>
   </div>
