@@ -6,13 +6,17 @@ import fs from "node:fs";
 import fsPromises from "node:fs/promises";
 import path from "node:path";
 import crypto from "node:crypto";
+import { fileURLToPath } from "node:url";
 import mongoose from "mongoose";
 import { User } from "./models/User.js";
 import { Track } from "./models/Track.js";
 
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const FRONTEND_DIST = path.resolve(__dirname, "../../frontend-starter/dist/gpc/browser");
+
 // Les fichiers audio restent sur le disque du serveur dans ce TP.
 // MongoDB ne conserve que leurs métadonnées : titre, nom, taille, etc.
-const UPLOADS = path.resolve("data/uploads");
+const UPLOADS = path.resolve(__dirname, "../data/uploads");
 
 try {
   // mkdirSync est utilisé au démarrage : l'application doit disposer de ce
@@ -597,6 +601,18 @@ export function createApp() {
       next(error);
     }
   });
+
+  // En production (ex. Render), sert le build Angular compilé sur le même domaine HTTPS
+  const indexHtml = path.join(FRONTEND_DIST, "index.html");
+  if (fs.existsSync(indexHtml)) {
+    app.use(express.static(FRONTEND_DIST));
+    app.use((req, res, next) => {
+      if (req.method === "GET" && !req.path.startsWith("/api")) {
+        return res.sendFile(indexHtml);
+      }
+      next();
+    });
+  }
 
   /** Gestionnaire central des erreurs connues de l'application. */
   app.use((error, _req, res, next) => {
