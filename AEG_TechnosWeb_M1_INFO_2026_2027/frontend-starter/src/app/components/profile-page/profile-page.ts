@@ -1,15 +1,18 @@
 import { Component, inject, OnInit, signal } from '@angular/core';
 import { FormControl, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
 import { AuthService } from '../../shared/services/auth.service';
+import { LanguageService } from '../../shared/services/language.service';
 import { apiErrorMessage } from '../../shared/utils/api-error';
+import { TranslatePipe } from '../../shared/pipes/translate.pipe';
 
 @Component({
-  imports: [ReactiveFormsModule],
+  imports: [ReactiveFormsModule, TranslatePipe],
   templateUrl: './profile-page.html',
   styleUrl: './profile-page.css',
 })
 export class ProfilePageComponent implements OnInit {
   readonly auth = inject(AuthService);
+  private readonly language = inject(LanguageService);
   readonly error = signal('');
   readonly loading = signal(false);
   readonly saving = signal(false);
@@ -35,7 +38,9 @@ export class ProfilePageComponent implements OnInit {
       error: (error: unknown) => {
         console.error('[ProfilePage] Profile loading failed', error);
         this.loading.set(false);
-        this.error.set(apiErrorMessage(error, 'Unable to load your profile.'));
+        this.error.set(
+          this.language.translate(apiErrorMessage(error, 'Unable to load your profile.')),
+        );
       },
     });
   }
@@ -45,7 +50,7 @@ export class ProfilePageComponent implements OnInit {
 
     if (this.form.invalid) {
       this.form.markAllAsTouched();
-      this.error.set('Please enter a valid name.');
+      this.error.set(this.language.translate('Please enter a valid name.'));
       return;
     }
 
@@ -58,7 +63,9 @@ export class ProfilePageComponent implements OnInit {
       error: (error: unknown) => {
         console.error('[ProfilePage] Profile update failed', error);
         this.saving.set(false);
-        this.error.set(apiErrorMessage(error, 'Unable to save your profile.'));
+        this.error.set(
+          this.language.translate(apiErrorMessage(error, 'Unable to save your profile.')),
+        );
       },
     });
   }

@@ -1,25 +1,75 @@
 <header>
   <div class="brand">
     <b>Guitar Practice Cloud</b>
-    <small>Le cloud qui manque à votre ampli</small>
+    <small>{{ 'The cloud your amp is missing' | translate }}</small>
   </div>
-  <nav aria-label="Navigation principale">
-    @if (auth.token()) {
-      <a routerLink="/tracks" routerLinkActive="active">Backing tracks</a>
-      <a
-        routerLink="/editor"
-        routerLinkActive="active"
-        [routerLinkActiveOptions]="{ exact: true }"
-      >
-        Éditeur audio
-      </a>
-      <a routerLink="/editor/gestures" routerLinkActive="active">Studio gestuel ✋</a>
-      <a routerLink="/profile" routerLinkActive="active">Profil</a>
-      <button type="button" class="btn-ghost" (click)="logout()">Déconnexion</button>
-    } @else {
-      <a routerLink="/login" routerLinkActive="active">Connexion</a>
-      <a routerLink="/register" routerLinkActive="active">Créer un compte</a>
-    }
+  <nav [attr.aria-label]="'Main navigation' | translate">
+    <div class="nav-primary">
+      @if (auth.token()) {
+        <a routerLink="/tracks" routerLinkActive="active">{{ 'Backing tracks' | translate }}</a>
+        <a
+          routerLink="/editor"
+          routerLinkActive="active"
+          [routerLinkActiveOptions]="{ exact: true }"
+        >
+          {{ 'Audio editor' | translate }}
+        </a>
+        <a routerLink="/editor/gestures" routerLinkActive="active">
+          ✋ {{ 'Gesture control (MediaPipe)' | translate }}
+        </a>
+        <a routerLink="/profile" routerLinkActive="active">{{ 'Profile' | translate }}</a>
+      } @else {
+        <a routerLink="/login" routerLinkActive="active">{{ 'Login' | translate }}</a>
+        <a routerLink="/register" routerLinkActive="active">{{ 'Create an account' | translate }}</a>
+      }
+    </div>
+    <div class="nav-actions">
+      @if (auth.token()) {
+        <button type="button" class="btn-ghost" (click)="logout()">{{ 'Logout' | translate }}</button>
+      }
+      <div class="language-switcher">
+        <button
+          type="button"
+          class="language-button"
+          [attr.aria-expanded]="languageMenuOpen()"
+          aria-controls="language-menu"
+          (click)="toggleLanguageMenu()"
+        >
+          {{ 'Language' | translate }}
+        </button>
+        @if (languageMenuOpen()) {
+          <div
+            id="language-menu"
+            class="language-menu"
+            role="group"
+            [attr.aria-label]="'Choose language' | translate"
+          >
+            <button type="button" (click)="selectLanguage('en')">
+              <span>English</span>
+              <img
+                class="language-flag"
+                src="/English_Lang_Flag.png"
+                alt=""
+                aria-hidden="true"
+                width="22"
+                height="12"
+              />
+            </button>
+            <button type="button" (click)="selectLanguage('fr')">
+              <span>Français</span>
+              <img
+                class="language-flag"
+                src="/French_Lang_Flag.png"
+                alt=""
+                aria-hidden="true"
+                width="22"
+                height="12"
+              />
+            </button>
+          </div>
+        }
+      </div>
+    </div>
   </nav>
 </header>
 

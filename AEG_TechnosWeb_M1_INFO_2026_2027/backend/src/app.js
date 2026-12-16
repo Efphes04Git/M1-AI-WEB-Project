@@ -6,6 +6,7 @@ import fs from "node:fs";
 import fsPromises from "node:fs/promises";
 import path from "node:path";
 import crypto from "node:crypto";
+import mongoose from "mongoose";
 import { User } from "./models/User.js";
 import { Track } from "./models/Track.js";
 
@@ -437,6 +438,64 @@ export function createApp() {
 
         await removeUploadedFiles(files);
         next(error);
+      }
+    },
+  );
+
+  /** Remplace uniquement le fichier audio d'une piste appartenant à l'utilisateur. */
+  app.put(
+    "/api/tracks/:id/audio",
+    auth,
+    upload.fields([{ name: "audio", maxCount: 1 }]),
+    async (req, res, next) => {
+      const files = Object.values(req.files || {}).flat();
+      const audioFile = req.files?.audio?.[0];
+      let replacementCommitted = false;
+
+      try {
+        if (!audioFile) {
+          await removeUploadedFiles(files);
+          return res.status(400).json({ message: "Fichier audio requis" });
+        }
+
+        if (!mongoose.isValidObjectId(req.params.id)) {
+          await removeUploadedFiles(files);
+          return res.status(404).json({ message: "Piste inconnue" });
+        }
+
+        const track = await Track.findOne({
+          _id: req.params.id,
+          ownerId: req.auth.sub,
+        }).select("+storedName +coverStoredName");
+
+        if (!track) {
+          await removeUploadedFiles(files);
+          console.warn(`[tracks] Remplacement impossible : ${req.params.id}`);
+          return res.status(404).json({ message: "Piste inconnue" });
+        }
+
+        const previousStoredName = track.storedName;
+        track.originalName = audioFile.originalname;
+        track.storedName = audioFile.filename;
+        track.mimeType = audioFile.mimetype;
+        track.size = audioFile.size;
+        await track.save();
+        replacementCommitted = true;
+
+        try {
+          await fsPromises.unlink(path.join(UPLOADS, previousStoredName));
+        } catch (error) {
+          console.error(`[tracks] Ancien fichier audio non supprimé : ${track.id}`, error);
+        }
+
+        console.log(`[tracks] Audio remplacé : ${track.id}`);
+        return res.json(track.toPublic());
+      } catch (error) {
+        console.error("[tracks] Erreur de remplacement du fichier audio", error);
+        if (!replacementCommitted) {
+          await removeUploadedFiles(files);
+        }
+        return next(error);
       }
     },
   );

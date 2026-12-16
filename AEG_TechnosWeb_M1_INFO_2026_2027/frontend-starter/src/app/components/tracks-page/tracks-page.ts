@@ -4,6 +4,8 @@ import { MatSnackBar, MatSnackBarModule } from '@angular/material/snack-bar';
 import { FormControl, ReactiveFormsModule } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
 import { Track } from '../../shared/models/track.model';
+import { TranslatePipe } from '../../shared/pipes/translate.pipe';
+import { LanguageService } from '../../shared/services/language.service';
 import { TrackService } from '../../shared/services/track.service';
 import { apiErrorMessage } from '../../shared/utils/api-error';
 
@@ -20,18 +22,19 @@ const ALLOWED_AUDIO_TYPES = new Set([
 ]);
 
 @Component({
-  imports: [MatSnackBarModule, ReactiveFormsModule, RouterLink],
+  imports: [MatSnackBarModule, ReactiveFormsModule, RouterLink, TranslatePipe],
   templateUrl: './tracks-page.html',
   styleUrl: './tracks-page.css',
 })
 export class TracksPageComponent implements OnDestroy {
   private readonly service = inject(TrackService);
+  private readonly language = inject(LanguageService);
   private readonly snackBar = inject(MatSnackBar);
   private readonly router = inject(Router);
-  private readonly sizeFormatter = new Intl.NumberFormat(undefined, {
+  private readonly sizeFormatter = new Intl.NumberFormat(this.language.locale(), {
     maximumFractionDigits: 1,
   });
-  private readonly dateFormatter = new Intl.DateTimeFormat(undefined, {
+  private readonly dateFormatter = new Intl.DateTimeFormat(this.language.locale(), {
     dateStyle: 'medium',
     timeStyle: 'short',
   });
@@ -176,7 +179,7 @@ export class TracksPageComponent implements OnDestroy {
           return;
         }
         console.error('[TracksPage] Chargement impossible', error);
-        this.error.set('Impossible to load the library. Please try again.');
+        this.error.set(this.language.translate('Unable to load the library. Please try again.'));
         this.loading.set(false);
       },
     });
@@ -210,8 +213,8 @@ export class TracksPageComponent implements OnDestroy {
         this.editorOpening.set(false);
         if (response.total === 0) {
           this.snackBar.open(
-            'No audio files detected. Please add one to your library.',
-            'Dismiss',
+            this.language.translate('No audio files detected. Please add one to your library.'),
+            this.language.translate('Dismiss'),
             { duration: 6000 },
           );
           return;
@@ -223,8 +226,10 @@ export class TracksPageComponent implements OnDestroy {
         console.error('[TracksPage] Impossible de vérifier la bibliothèque', error);
         this.editorOpening.set(false);
         this.snackBar.open(
-          apiErrorMessage(error, 'Unable to check your audio library. Please try again.'),
-          'Dismiss',
+          this.language.translate(
+            apiErrorMessage(error, 'Unable to check your audio library. Please try again.'),
+          ),
+          this.language.translate('Dismiss'),
           { duration: 6000 },
         );
       },
@@ -233,7 +238,7 @@ export class TracksPageComponent implements OnDestroy {
 
   formatSize(bytes: number): string {
     if (!Number.isFinite(bytes) || bytes < 0) {
-      return 'Size unavailable';
+      return this.language.translate('Size unavailable');
     }
 
     const units = ['B', 'KB', 'MB', 'GB'];
@@ -251,17 +256,17 @@ export class TracksPageComponent implements OnDestroy {
   formatDate(value: string): string {
     const date = new Date(value);
     return Number.isNaN(date.getTime())
-      ? 'Date unavailable'
+      ? this.language.translate('Date unavailable')
       : this.dateFormatter.format(date);
   }
 
   private validateFile(file: File): string {
     if (!ALLOWED_AUDIO_TYPES.has(file.type)) {
-      return 'Choose an MP3, WAV, OGG, or M4A audio file.';
+      return this.language.translate('Choose an MP3, WAV, OGG, or M4A audio file.');
     }
 
     if (file.size > MAX_UPLOAD_BYTES) {
-      return 'The audio file must be 25 MB or smaller.';
+      return this.language.translate('The audio file must be 25 MB or smaller.');
     }
 
     return '';
@@ -269,11 +274,11 @@ export class TracksPageComponent implements OnDestroy {
 
   private validateCover(file: File): string {
     if (!ALLOWED_COVER_TYPES.has(file.type)) {
-      return 'Choose a JPEG, PNG, or WebP cover image.';
+      return this.language.translate('Choose a JPEG, PNG, or WebP cover image.');
     }
 
     if (file.size > MAX_COVER_BYTES) {
-      return 'The cover image must be 5 MB or smaller.';
+      return this.language.translate('The cover image must be 5 MB or smaller.');
     }
 
     return '';
@@ -288,7 +293,7 @@ export class TracksPageComponent implements OnDestroy {
     this.uploadSuccess.set('');
 
     if (!this.file) {
-      this.uploadError.set('Choose an audio file before uploading.');
+      this.uploadError.set(this.language.translate('Choose an audio file before uploading.'));
       return;
     }
 
@@ -329,13 +334,15 @@ export class TracksPageComponent implements OnDestroy {
             this.uploadLoading.set(false);
             this.title.enable();
             this.uploadProgress.set(0);
-            this.uploadError.set('The server returned an empty upload response.');
+            this.uploadError.set(
+              this.language.translate('The server returned an empty upload response.'),
+            );
             return;
           }
 
           console.debug('[TracksPage] Piste envoyée', event.body.id);
           this.uploadLoading.set(false);
-          this.uploadSuccess.set('Track uploaded successfully.');
+          this.uploadSuccess.set(this.language.translate('Track uploaded successfully.'));
           this.title.setValue('');
           this.title.enable();
           this.file = undefined;
@@ -356,7 +363,9 @@ export class TracksPageComponent implements OnDestroy {
         this.title.enable();
         this.uploadProgress.set(0);
         this.uploadError.set(
-          apiErrorMessage(error, 'Upload failed. Please check the file and try again.'),
+          this.language.translate(
+            apiErrorMessage(error, 'Upload failed. Please check the file and try again.'),
+          ),
         );
       },
     });
@@ -367,7 +376,10 @@ export class TracksPageComponent implements OnDestroy {
       return;
     }
 
-    if (!window.confirm(`Delete "${track.title}"? This cannot be undone.`)) {
+    const confirmation = this.language
+      .translate('Delete "{title}"? This cannot be undone.')
+      .replace('{title}', track.title);
+    if (!window.confirm(confirmation)) {
       return;
     }
 
@@ -377,7 +389,10 @@ export class TracksPageComponent implements OnDestroy {
       next: () => {
         console.debug('[TracksPage] Piste supprimée', track.id);
         this.deletingTrackId.set(null);
-        this.showDeleteSnackBar(`"${track.title}" was deleted.`, false);
+        this.showDeleteSnackBar(
+          this.language.translate('"{title}" was deleted.').replace('{title}', track.title),
+          false,
+        );
         if (this.playingTrackId === track.id) {
           this.audioLoadVersion++;
           this.releaseAudioUrl();
@@ -396,7 +411,9 @@ export class TracksPageComponent implements OnDestroy {
         this.deletingTrackId.set(null);
         if (error instanceof HttpErrorResponse && error.status === 404) {
           this.showDeleteSnackBar(
-            'This track is no longer available or is not owned by your account. The library has been refreshed.',
+            this.language.translate(
+              'This track is no longer available or is not owned by your account. The library has been refreshed.',
+            ),
             true,
           );
           this.load();
@@ -404,7 +421,9 @@ export class TracksPageComponent implements OnDestroy {
         }
 
         this.showDeleteSnackBar(
-          apiErrorMessage(error, 'Unable to delete this track. Please try again.'),
+          this.language.translate(
+            apiErrorMessage(error, 'Unable to delete this track. Please try again.'),
+          ),
           true,
         );
       },
@@ -412,7 +431,7 @@ export class TracksPageComponent implements OnDestroy {
   }
 
   private showDeleteSnackBar(message: string, isError: boolean): void {
-    this.snackBar.open(message, 'Dismiss', {
+    this.snackBar.open(message, this.language.translate('Dismiss'), {
       duration: isError ? 6000 : 4000,
       horizontalPosition: 'end',
       verticalPosition: 'top',
@@ -443,14 +462,18 @@ export class TracksPageComponent implements OnDestroy {
         }
         console.error('[TracksPage] Lecture impossible', error);
         this.audioError.set(
-          apiErrorMessage(error, 'This track could not be loaded for playback.'),
+          this.language.translate(
+            apiErrorMessage(error, 'This track could not be loaded for playback.'),
+          ),
         );
       },
     });
   }
 
   onAudioError(): void {
-    this.audioError.set('The audio could not be played. Try selecting the track again.');
+    this.audioError.set(
+      this.language.translate('The audio could not be played. Try selecting the track again.'),
+    );
   }
 
   ngOnDestroy(): void {

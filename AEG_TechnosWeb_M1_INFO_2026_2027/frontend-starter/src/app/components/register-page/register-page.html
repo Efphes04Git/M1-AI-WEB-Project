@@ -1,19 +1,19 @@
 <section class="card">
-  <h1>Créer un compte</h1>
+  <h1>{{ 'Create an account' | translate }}</h1>
   <form [formGroup]="form" (ngSubmit)="submit()" novalidate>
-    <label for="register-name">Nom</label>
+    <label for="register-name">{{ 'Name' | translate }}</label>
     <input id="register-name" formControlName="name" autocomplete="name" />
     @if (form.controls.name.touched && form.controls.name.invalid) {
-      <small class="error">Name is required and must contain at most 80 characters.</small>
+      <small class="error">{{ 'Name is required and must contain at most 80 characters.' | translate }}</small>
     }
 
-    <label for="register-email">Email</label>
+    <label for="register-email">{{ 'Email' | translate }}</label>
     <input id="register-email" type="email" formControlName="email" autocomplete="email" />
     @if (form.controls.email.touched && form.controls.email.invalid) {
-      <small class="error">Enter a valid email address.</small>
+      <small class="error">{{ 'Enter a valid email address.' | translate }}</small>
     }
 
-    <label for="register-password">Mot de passe</label>
+    <label for="register-password">{{ 'Password' | translate }}</label>
     <input
       id="register-password"
       type="password"
@@ -21,15 +21,15 @@
       autocomplete="new-password"
     />
     @if (form.controls.password.touched && form.controls.password.invalid) {
-      <small class="error">Password must contain at least 8 characters.</small>
+      <small class="error">{{ 'Password must contain at least 8 characters.' | translate }}</small>
     }
 
     <button type="submit" [disabled]="submitting()">
-      {{ submitting() ? 'Création…' : 'Créer mon compte' }}
+      {{ (submitting() ? 'Creating account…' : 'Create account') | translate }}
     </button>
   </form>
   @if (error()) {
     <p class="error" role="alert">{{ error() }}</p>
   }
-  <p><a routerLink="/login">Déjà inscrit ?</a></p>
+  <p><a routerLink="/login">{{ 'Already registered?' | translate }}</a></p>
 </section>

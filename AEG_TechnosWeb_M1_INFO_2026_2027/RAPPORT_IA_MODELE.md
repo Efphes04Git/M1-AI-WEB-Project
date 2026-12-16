@@ -813,6 +813,47 @@
   - Audio editor tests passed (**5 tests**);
   - `npm run build` completed successfully.
 
+**Log -> 14/12/2026**
+--------------------
+
+**English/French application language selection**
+------------------------------------------------
+
+* Added a Language menu beside the logout action. Selecting English or French stores the preference in `localStorage` (`gpc_language`), updates the document language, and reloads the application when the choice changes.
+
+* Added a shared translation service and Angular pipe, then localized the navigation, authentication and profile pages, library, classical audio editor, gesture editor, status messages, validation messages, and common API errors. User-provided track names and metadata remain unchanged. The language service also supplies the matching date/number locale.
+
+* Added unit coverage for English defaults, French translation, storage persistence across service initialization, and unchanged fallback text. Updated a library test to expect the default English rendering for a French API error.
+
+* Files changed:
+
+  - `frontend-starter/src/index.html`
+  - `frontend-starter/src/app/shared/services/language.service.ts`
+  - `frontend-starter/src/app/shared/services/language.service.spec.ts`
+  - `frontend-starter/src/app/shared/pipes/translate.pipe.ts`
+  - `frontend-starter/src/app/components/app/app.ts`
+  - `frontend-starter/src/app/components/app/app.html`
+  - `frontend-starter/src/app/components/app/app.css`
+  - `frontend-starter/src/app/components/login-page/login-page.html`
+  - `frontend-starter/src/app/components/profile-page/profile-page.html`
+  - `frontend-starter/src/app/components/register-page/register-page.html`
+  - `frontend-starter/src/app/components/tracks-page/tracks-page.html`
+  - `frontend-starter/src/app/components/tracks-page/tracks-page.ts`
+  - `frontend-starter/src/app/components/tracks-page/tracks-page.spec.ts`
+  - `frontend-starter/src/app/components/audio-editor/audio-editor.html`
+  - `frontend-starter/src/app/components/audio-editor/audio-editor.ts`
+  - `frontend-starter/src/app/components/gesture-audio-editor/gesture-audio-editor.html`
+  - `frontend-starter/src/app/components/gesture-audio-editor/gesture-audio-editor.ts`
+  - `RAPPORT_IA_MODELE.md`
+
+* Verification performed:
+
+  - `npm test` passed in `frontend-starter` (**28 tests passed**);
+  - `npm run build` completed successfully;
+  - `git diff --check` completed successfully.
+
+* Manual browser verification of switching languages and refreshing on both desktop and mobile layouts remains outstanding.
+
 **Movable selected-range effects panel**
 ---------------------------------------
 
@@ -852,3 +893,118 @@
   - `git diff --check` completed without errors.
 
 * Manual drag verification in a browser remains outstanding.
+
+**Readable classical audio editor instructions**
+-----------------------------------------------
+
+* Replaced the single paragraph below the classical editor with three clearly separated instruction groups: waveform controls, selected-area effects, and change-history buttons. Nested bullets explain the selected-range dB and fade options.
+
+* Updated the instructions styling with spacing, headings, and semantic lists. No editor behavior changed.
+
+* Verification performed:
+
+  - Full frontend test suite passed (**22 tests**);
+  - `npm run build` completed successfully;
+  - `git diff --check` completed without errors.
+
+**Toggleable waveform instructions popover**
+--------------------------------------------
+
+* Moved the instruction groups into a popover opened by an **Instructions** button at the bottom-right of the waveform panel. Clicking the button toggles the popover, and its expanded state is exposed to assistive technology.
+
+* Added coverage for opening and closing the instructions from the button.
+
+* Verification performed:
+
+  - Full frontend test suite passed (**22 tests**);
+  - `npm run build` completed successfully;
+  - `git diff --check` completed without errors.
+
+* Manual browser layout verification remains outstanding.
+
+**Log -> 14/12/2026**
+--------------------
+
+**Language menu flags and navigation alignment**
+-----------------------------------------------
+
+* Adjusted desktop navigation spacing so the primary links sit immediately to the left of the Logout and Language actions.
+
+* Added small English and French flag images at the far right of their respective language menu options. Copied the supplied flag files into `frontend-starter/public` so Angular serves and includes them in production builds; the original supplied files were left untouched.
+
+* Reduced the displayed flag dimensions to 22 × 12 pixels after the initial size obscured the language menu.
+
+* Files changed:
+
+  - `frontend-starter/src/app/components/app/app.css`
+  - `frontend-starter/src/app/components/app/app.html`
+  - `frontend-starter/public/English_Lang_Flag.png`
+  - `frontend-starter/public/French_Lang_Flag.png`
+  - `RAPPORT_IA_MODELE.md`
+
+* Verification performed:
+
+  - `npm run build` completed successfully and emitted both flag assets;
+  - `git diff --check` completed without errors.
+
+**Brand tagline spacing**
+------------------------
+
+* Added a visible space between the **Guitar Practice Cloud** brand and its tagline in the main header.
+
+* File changed: `frontend-starter/src/app/components/app/app.html`.
+
+**Position Save Audio with edit history**
+-----------------------------------------
+
+* Moved the **Save Audio** button into the edit-history row, after Revert all changes, Undo last change, and Redo last undo. It aligns to the row’s right edge and stays disabled until an audio track is ready.
+
+* Added a component assertion for the button’s placement.
+
+* Verification performed:
+
+  - Full frontend test suite passed (**26 tests**);
+  - `npm run build` completed successfully.
+
+**Save Audio panel instructions**
+-------------------------------
+
+* Added a **Save Audio Waveform** section to the editor instructions, including an italic note that the guidance is also available in the Save Audio panel. Added concise save-option and panel-closing instructions inside that dialog as well.
+
+* Added checks that the guidance appears in both places and that clicking outside the panel closes it.
+
+* Verification performed:
+
+  - Full frontend test suite passed (**26 tests**);
+  - `npm run build` completed successfully.
+
+**Saving edited audio to the library**
+--------------------------------------
+
+* Added a **Save Audio** dialog with separate-track and replace-original choices. A separate track requires a name and accepts an optional cover image; replacing audio retains the selected track’s title and cover.
+
+* Rendered the current master gain, selected-range gain and fades, and distortion through an offline Web Audio graph, then encoded the result as 16-bit PCM WAV. New tracks use the existing upload API; replacing audio uses a new owner-checked `PUT /api/tracks/:id/audio` endpoint. Updated `API_CONTRACT.md`.
+
+* Added coverage for WAV encoding, both save workflows, upload metadata, ownership checks, original track metadata retention, and route validation.
+
+* Verification performed:
+
+  - Frontend tests passed (**26 tests**);
+  - Backend tests passed (**11 tests**);
+  - `npm run build` completed successfully;
+  - `git diff --check` completed without errors.
+
+* WAV output is subject to the backend’s existing 25 MB file limit. Manual browser and audio-listening verification remain outstanding.
+
+**Display instructions below the waveform**
+-------------------------------------------
+
+* Changed the Instructions panel from an overlay above its button to a normal-flow panel below the waveform controls. It now expands the page content instead of covering the waveform.
+
+* Verification performed:
+
+  - Full frontend test suite passed (**22 tests**);
+  - `npm run build` completed successfully;
+  - `git diff --check` completed without errors.
+
+* Manual browser layout verification remains outstanding.

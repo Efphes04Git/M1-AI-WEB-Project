@@ -28,6 +28,13 @@ export class TrackService {
     });
   }
 
+  replaceAudio(id: string, file: File) {
+    const body = new FormData();
+    body.append('audio', file);
+
+    return this.http.put<Track>(`/api/tracks/${id}/audio`, body);
+  }
+
   delete(id: string) {
     return this.http.delete<void>(`/api/tracks/${id}`);
   }
