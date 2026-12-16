@@ -1,150 +1,220 @@
-<section class="gesture-editor-page">
-  <div class="hero">
-    <p class="eyebrow">STUDIO GESTUEL MEDIAPIPE</p>
-    <h1>Éditeur audio par gestes</h1>
-    <p>Pilotez la lecture, le volume, la sélection, les fondus et la distortion Rock avec vos mains.</p>
-  </div>
+<section class="experimental-studio" [class.rock-mode]="rockDistortion()">
+  <canvas #ambientShaderCanvas class="ambient-shader-bg" aria-hidden="true"></canvas>
 
-  <article class="card">
-    <div class="topbar">
-      <div class="nav-links">
+  <audio
+    #audioPlayer
+    [src]="audioUrl() || null"
+    preload="metadata"
+    hidden
+    (loadedmetadata)="onMetadataLoaded($event)"
+    (timeupdate)="onTimeUpdate($event)"
+    (play)="onPlay()"
+    (pause)="onPause()"
+    (ended)="onEnded()"
+  ></audio>
+
+  <div class="studio-shell">
+    <header class="hud-topbar">
+      <div class="hud-left">
         <a
+          class="hud-link"
           routerLink="/editor"
           [queryParams]="selectedTrackId() ? { trackId: selectedTrackId() } : null"
         >
           ← Éditeur classique
         </a>
-        <a routerLink="/tracks">Ma bibliothèque</a>
+        <div class="hud-title">
+          <span class="live-dot" [class.on]="handControl.isRunning()"></span>
+          <h1>STUDIO GESTUEL <small>LAB // MEDIAPIPE</small></h1>
+        </div>
       </div>
 
-      <button
-        type="button"
-        class="camera-btn"
-        [class.active]="handControl.isRunning()"
-        (click)="toggleCamera()"
-      >
-        {{ handControl.isRunning() ? '⏹ Couper la caméra' : '🎥 Activer la caméra MediaPipe' }}
-      </button>
-    </div>
+      <div class="hud-center">
+        <select
+          id="gesture-track-select"
+          class="dark-select track-select"
+          aria-label="Piste audio"
+          [value]="selectedTrackId()"
+          (change)="selectTrack($event)"
+          [disabled]="loading()"
+        >
+          <option value="">Choisir une piste…</option>
+          @for (track of tracks(); track track.id) {
+            <option [value]="track.id">{{ track.title }} — {{ track.originalName }}</option>
+          }
+        </select>
+      </div>
 
-    <audio
-      #audioPlayer
-      [src]="audioUrl() || null"
-      preload="metadata"
-      hidden
-      (loadedmetadata)="onMetadataLoaded($event)"
-      (timeupdate)="onTimeUpdate($event)"
-      (play)="onPlay()"
-      (pause)="onPause()"
-      (ended)="onEnded()"
-    ></audio>
+      <div class="hud-right">
+        <select
+          id="gesture-sensitivity"
+          class="dark-select"
+          aria-label="Réactivité des gestes"
+          [value]="sensitivity()"
+          (change)="setSensitivity($event)"
+        >
+          <option value="calm">Calme (recommandé)</option>
+          <option value="normal">Normal</option>
+          <option value="reactive">Réactif</option>
+        </select>
 
-    @if (error()) {
-      <p class="error" role="alert">{{ error() }}</p>
-    }
-    @if (handControl.error()) {
-      <p class="error" role="alert">{{ handControl.error() }}</p>
-    }
-
-    <div class="track-picker">
-      <label for="gesture-track-select">Piste audio</label>
-      <select
-        id="gesture-track-select"
-        [value]="selectedTrackId()"
-        (change)="selectTrack($event)"
-        [disabled]="loading()"
-      >
-        <option value="">Choisir une piste…</option>
-        @for (track of tracks(); track track.id) {
-          <option [value]="track.id">{{ track.title }} — {{ track.originalName }}</option>
+        @if (handControl.isRunning()) {
+          <button
+            type="button"
+            class="hud-btn"
+            [class.paused-btn]="gesturesPaused()"
+            (click)="toggleGesturesPaused()"
+          >
+            {{ gesturesPaused() ? '▶ Reprendre' : '⏸ Pause gestes' }}
+          </button>
         }
-      </select>
-    </div>
 
-    <div class="studio-grid">
-      <section class="camera-stage" [class.rock-active]="rockDistortion()">
-        <div class="video-wrapper">
+        <button
+          type="button"
+          class="camera-btn"
+          [class.active]="handControl.isRunning()"
+          (click)="toggleCamera()"
+        >
+          {{ handControl.isRunning() ? '⏹ Couper caméra' : '🎥 Activer caméra' }}
+        </button>
+      </div>
+    </header>
+
+    @if (error() || handControl.error() || audioError() || playbackError()) {
+      <div class="hud-alerts" role="alert">
+        @if (error()) { <span>{{ error() }}</span> }
+        @if (handControl.error()) { <span>{{ handControl.error() }}</span> }
+        @if (audioError()) { <span>{{ audioError() }}</span> }
+        @if (playbackError()) { <span>{{ playbackError() }}</span> }
+      </div>
+    }
+
+    <div class="studio-main-grid">
+      <section class="camera-viewport" [class.rock-active]="rockDistortion()">
+        <div class="video-frame">
           <video #webcamVideo autoplay playsinline muted></video>
           <canvas #rockShaderCanvas class="rock-shader-canvas"></canvas>
           <canvas #overlayCanvas class="overlay-canvas"></canvas>
+
+          <span class="reticle tl" aria-hidden="true"></span>
+          <span class="reticle tr" aria-hidden="true"></span>
+          <span class="reticle bl" aria-hidden="true"></span>
+          <span class="reticle br" aria-hidden="true"></span>
+
+          <div class="engine-hud-badge" [attr.data-state]="engineBadge().state">
+            {{ engineBadge().label }}
+          </div>
+
+          <div class="camera-bottom-hud">
+            <span class="hud-chip">ENGINE // {{ handControl.status() }}</span>
+            <span class="hud-action" role="status">{{ lastGestureAction() }}</span>
+          </div>
+
           @if (!handControl.isRunning()) {
             <div class="camera-placeholder">
-              <p>Cliquez sur <strong>Activer la caméra MediaPipe</strong> pour contrôler l’audio par gestes.</p>
+              <div class="placeholder-core">
+                <span class="placeholder-glyph">✋</span>
+                <p>Activez la caméra pour entrer dans le studio expérimental</p>
+                <button type="button" class="camera-btn" (click)="toggleCamera()">
+                  🎥 Lancer MediaPipe
+                </button>
+              </div>
             </div>
           }
         </div>
-
-        <div class="status-strip">
-          <span class="status-pill" [attr.data-status]="handControl.status()">
-            MediaPipe : {{ handControl.status() }}
-          </span>
-          <span class="action-pill" role="status">{{ lastGestureAction() }}</span>
-        </div>
       </section>
 
-      <section class="audio-stage">
-        <div class="audio-metrics">
-          <div class="metric">
-            <span class="metric-label">Volume Master</span>
-            <strong>{{ formatDb(masterDb()) }}</strong>
+      <aside class="audio-console">
+        <div class="console-header">
+          <span class="console-eyebrow">SIGNAL // WEB AUDIO</span>
+          @if (selectedTrack(); as track) {
+            <strong class="console-track-name">{{ track.title }}</strong>
+          }
+        </div>
+
+        <div class="telemetry-grid">
+          <div class="telemetry-tile">
+            <span class="tile-label">MASTER GAIN</span>
+            <strong class="tile-value">{{ formatDb(masterDb()) }}</strong>
           </div>
-          <div class="metric" [class.rock-on]="rockDistortion()">
-            <span class="metric-label">Distortion Rock</span>
-            <strong>{{ rockDistortion() ? '🤘 ACTIVE' : 'OFF' }}</strong>
+          <div class="telemetry-tile" [class.rock-on]="rockDistortion()">
+            <span class="tile-label">DISTORTION</span>
+            <strong class="tile-value">{{ rockDistortion() ? '🤘 OVERDRIVE' : 'CLEAN' }}</strong>
           </div>
-          <div class="metric">
-            <span class="metric-label">Position</span>
-            <strong>{{ formatTime(currentTime()) }} / {{ formatTime(duration()) }}</strong>
+          <div class="telemetry-tile">
+            <span class="tile-label">TIMECODE</span>
+            <strong class="tile-value">{{ formatTime(currentTime()) }} / {{ formatTime(duration()) }}</strong>
           </div>
         </div>
 
-        @if (audioLoading() || waveformLoading()) {
-          <p role="status">Chargement de la piste et de la forme d’onde…</p>
-        }
-        @if (audioError()) {
-          <p class="error" role="alert">{{ audioError() }}</p>
-        }
-
-        <canvas #waveformCanvas class="waveform" aria-label="Forme d’onde audio"></canvas>
+        <div class="waveform-bay">
+          @if (audioLoading() || waveformLoading()) {
+            <p class="loading-signal" role="status">Analyse du signal audio…</p>
+          }
+          <canvas #waveformCanvas class="waveform" aria-label="Forme d’onde audio"></canvas>
+        </div>
 
         @if (selectedRange(); as range) {
-          <p class="selection-badge" role="status">
-            Sélection : <strong>{{ formatTime(range.start) }} – {{ formatTime(range.end) }}</strong>
-            ({{ formatDb(range.db) }})
-          </p>
+          <div class="selection-readout" role="status">
+            <span>ZONE ACTIVE</span>
+            <strong>{{ formatTime(range.start) }} → {{ formatTime(range.end) }}</strong>
+            <span>{{ formatDb(range.db) }}</span>
+          </div>
         }
 
-        <div class="controls-row">
-          <button type="button" (click)="togglePlayback()" [disabled]="!audioUrl()">
+        <div class="console-controls">
+          <button type="button" class="console-primary" (click)="togglePlayback()" [disabled]="!audioUrl()">
             {{ isPlaying() ? '⏸ Pause' : '▶ Lecture' }}
           </button>
-          <button type="button" (click)="stop()" [disabled]="!audioUrl()">⏹ Stop</button>
-          <button type="button" (click)="undo()" [disabled]="!canUndo()">↩ Undo</button>
-          <button type="button" (click)="redo()" [disabled]="!canRedo()">↪ Redo</button>
-          <button type="button" (click)="resetAllEdits()" [disabled]="!hasAudioEdits()">
-            ⟲ Revert All
+          <button type="button" class="hud-btn" (click)="stop()" [disabled]="!audioUrl()">
+            ⏹ Stop
+          </button>
+          <button type="button" class="hud-btn" (click)="undo()" [disabled]="!canUndo()">
+            ↩ Annuler
+          </button>
+          <button type="button" class="hud-btn" (click)="redo()" [disabled]="!canRedo()">
+            ↪ Rétablir
+          </button>
+          <button
+            type="button"
+            class="hud-btn danger"
+            (click)="resetAllEdits()"
+            [disabled]="!hasAudioEdits()"
+          >
+            ⟲ Reset
           </button>
         </div>
-
-        @if (playbackError()) {
-          <p class="error" role="alert">{{ playbackError() }}</p>
-        }
-      </section>
+      </aside>
     </div>
 
-    <section class="gestures-legend" aria-label="Guide des gestes MediaPipe">
-      <h3>Guide des gestes</h3>
-      <div class="legend-grid">
-        <div><strong>✊ Poing</strong> : Play / Pause</div>
-        <div><strong>🤏🤏 Double Pinch</strong> : Sélection / Désélection</div>
-        <div><strong>🤏↕ Pinch vertical</strong> : Volume ±dB</div>
-        <div><strong>☝️→ / ☝️← Index</strong> : Fade In / Fade Out</div>
-        <div><strong>✌️↔ Deux doigts</strong> : Scrubbing timeline</div>
-        <div><strong>🤘 Cornes Rock</strong> : Distortion + Flammes</div>
-        <div><strong>👎 Pouce bas</strong> : Undo</div>
-        <div><strong>👍 Pouce haut</strong> : Redo</div>
-        <div><strong>👎👎 2 Pouces bas (1 s)</strong> : Revert All</div>
+    <footer class="gesture-dock" aria-label="Guide des gestes MediaPipe">
+      <div class="dock-item" [class.active]="activeGestureKey() === 'play-pause'">
+        <strong>✊ Poing</strong><span>Play / Pause</span>
       </div>
-    </section>
-  </article>
+      <div class="dock-item" [class.active]="activeGestureKey() === 'selection'">
+        <strong>🤏🤏 Double Pinch</strong><span>Sélection</span>
+      </div>
+      <div class="dock-item" [class.active]="activeGestureKey() === 'volume'">
+        <strong>🤏↕ Pinch ↕</strong><span>Volume ±dB</span>
+      </div>
+      <div class="dock-item" [class.active]="activeGestureKey() === 'fade'">
+        <strong>☝️↔ Index</strong><span>Fade In / Out</span>
+      </div>
+      <div class="dock-item" [class.active]="activeGestureKey() === 'scrub'">
+        <strong>✌️↔ 2 Doigts</strong><span>Scrubbing</span>
+      </div>
+      <div class="dock-item rock" [class.active]="activeGestureKey() === 'rock'">
+        <strong>🤘 Rock</strong><span>Distortion + Feu</span>
+      </div>
+      <div class="dock-item" [class.active]="activeGestureKey() === 'undo'">
+        <strong>👎 Pouce bas</strong><span>Undo</span>
+      </div>
+      <div class="dock-item" [class.active]="activeGestureKey() === 'redo'">
+        <strong>👍 Pouce haut</strong><span>Redo</span>
+      </div>
+      <div class="dock-item" [class.active]="activeGestureKey() === 'revert-all'">
+        <strong>👎👎 2 Pouces (1 s)</strong><span>Revert All</span>
+      </div>
+    </footer>
+  </div>
 </section>

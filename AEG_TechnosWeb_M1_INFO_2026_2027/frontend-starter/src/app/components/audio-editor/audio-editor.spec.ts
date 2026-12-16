@@ -142,9 +142,9 @@ describe('AudioEditorComponent', () => {
     expect(select).not.toBeNull();
     expect(select?.options[1].textContent).toContain('Blue Train');
     expect(root.querySelector('.editing-history')).not.toBeNull();
-    expect(root.textContent).toContain('Revert all changes');
-    expect(root.textContent).toContain('Undo last change');
-    expect(root.textContent).toContain('Redo last undo');
+    expect(root.textContent).toContain('Tout réinitialiser');
+    expect(root.textContent).toContain('Annuler');
+    expect(root.textContent).toContain('Rétablir');
 
     if (!select) {
       throw new Error('Expected the audio library selector to render.');
@@ -165,7 +165,7 @@ describe('AudioEditorComponent', () => {
     expect(component.selectedTrack()).toEqual(track);
     expect(component.audioUrl()).toBe('blob:track-preview');
     expect(fixture.nativeElement.querySelector('.waveform')).not.toBeNull();
-    expect(fixture.nativeElement.textContent).toContain('Selected: Blue Train');
+    expect(fixture.nativeElement.textContent).toContain('Piste active : Blue Train');
   });
 
   it('shows a clear message when opened directly with an empty library', () => {
@@ -182,7 +182,7 @@ describe('AudioEditorComponent', () => {
     const root = fixture.nativeElement as HTMLElement;
     const error = root.querySelector('[role="alert"]');
     expect(error?.textContent).toContain(
-      'No audio files detected. Please add one to your library.',
+      'Aucun fichier audio détecté.',
     );
     expect(component.emptyLibrary()).toBe(true);
   });
@@ -284,7 +284,7 @@ describe('AudioEditorComponent', () => {
     const playButton = fixture.nativeElement.querySelector(
       '.play-section',
     ) as HTMLButtonElement;
-    expect(playButton.textContent).toContain('Play section');
+    expect(playButton.textContent).toContain('Lire la sélection');
     playButton.dispatchEvent(new MouseEvent('click', { bubbles: true }));
     expect(audio.currentTime).toBe(15);
     expect(component.playbackRange()).toEqual({ start: 15, end: 45 });
@@ -428,7 +428,7 @@ describe('AudioEditorComponent', () => {
     ]);
     expect(component.selectedRange()?.db).toBe(-6);
     fixture.detectChanges();
-    expect(fixture.nativeElement.textContent).toContain('Selected range adjustment: -6 dB');
+    expect(fixture.nativeElement.textContent).toContain('-6 dB');
 
     component.openRangeEditor(contextMenuEvent);
     fixture.detectChanges();

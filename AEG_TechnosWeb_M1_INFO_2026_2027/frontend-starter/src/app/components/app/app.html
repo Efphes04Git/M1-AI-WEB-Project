@@ -1,16 +1,24 @@
 <header>
-  <div>
+  <div class="brand">
     <b>Guitar Practice Cloud</b>
-    <small> Le cloud qui manque à votre ampli</small>
+    <small>Le cloud qui manque à votre ampli</small>
   </div>
   <nav aria-label="Navigation principale">
     @if (auth.token()) {
-      <a routerLink="/tracks">Backing tracks</a>
-      <a routerLink="/profile">Profil</a>
-      <button type="button" (click)="logout()">Déconnexion</button>
+      <a routerLink="/tracks" routerLinkActive="active">Backing tracks</a>
+      <a
+        routerLink="/editor"
+        routerLinkActive="active"
+        [routerLinkActiveOptions]="{ exact: true }"
+      >
+        Éditeur audio
+      </a>
+      <a routerLink="/editor/gestures" routerLinkActive="active">Studio gestuel ✋</a>
+      <a routerLink="/profile" routerLinkActive="active">Profil</a>
+      <button type="button" class="btn-ghost" (click)="logout()">Déconnexion</button>
     } @else {
-      <a routerLink="/login">Connexion</a>
-      <a routerLink="/register">Créer un compte</a>
+      <a routerLink="/login" routerLinkActive="active">Connexion</a>
+      <a routerLink="/register" routerLinkActive="active">Créer un compte</a>
     }
   </nav>
 </header>

@@ -357,16 +357,21 @@ export class AudioEditorComponent implements OnDestroy {
     const target = event.target;
     if (
       !(target instanceof Element) ||
-      target.closest('.waveform, .range-gain-menu, .play-section')
+      target.closest('.waveform, .range-gain-menu, .selection-toolbar, .play-section')
     ) {
       return;
     }
 
     if (this.selectedRange()) {
-      this.selectedRange.set(null);
-      this.rangeEditorPosition.set(null);
-      this.drawWaveform();
+      this.clearSelection();
     }
+  }
+
+  clearSelection(): void {
+    this.selectedRange.set(null);
+    this.rangeEditorPosition.set(null);
+    this.detachRangeDragListeners();
+    this.drawWaveform();
   }
 
   seekFromWaveform(event: MouseEvent): void {

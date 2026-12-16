@@ -17,6 +17,7 @@ export interface WaveformRenderState {
   playbackRange: PlaybackRange | null;
   waveformDrag?: WaveformDrag;
   rockDistortion?: boolean;
+  theme?: 'light' | 'experimental';
 }
 
 /**
@@ -33,9 +34,10 @@ export function renderWaveformCanvas(
 
   const bounds = canvas.getBoundingClientRect();
   const cssWidth = Math.max(1, Math.floor(bounds.width));
+  const cssHeight = Math.max(WAVEFORM_HEIGHT, Math.floor(bounds.height));
   const pixelRatio = window.devicePixelRatio || 1;
   const targetWidth = Math.floor(cssWidth * pixelRatio);
-  const targetHeight = Math.floor(WAVEFORM_HEIGHT * pixelRatio);
+  const targetHeight = Math.floor(cssHeight * pixelRatio);
 
   // Ne réallouer le buffer graphique que si la taille ou le DPR a réellement changé
   if (canvas.width !== targetWidth) {
@@ -51,21 +53,40 @@ export function renderWaveformCanvas(
   }
 
   context.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0);
-  context.clearRect(0, 0, cssWidth, WAVEFORM_HEIGHT);
+  context.clearRect(0, 0, cssWidth, cssHeight);
 
-  const midline = WAVEFORM_HEIGHT / 2;
+  const isExperimental = state.theme === 'experimental';
+  const midline = cssHeight / 2;
   const playedPeak = Math.floor((playbackPercent * peaks.length) / 100);
   const barWidth = cssWidth / peaks.length;
   const activeSelection = state.selectedRange;
   const progressRange = state.playbackRange ?? activeSelection;
 
-  const playedColor = state.rockDistortion ? '#ff5722' : '#f0a54b';
-  const unplayedColor = state.rockDistortion ? '#8e2424' : '#32836d';
+  if (isExperimental) {
+    // Ligne médiane subtile type oscilloscope
+    context.fillStyle = state.rockDistortion
+      ? 'rgba(255, 110, 40, 0.18)'
+      : 'rgba(45, 212, 191, 0.16)';
+    context.fillRect(0, midline - 0.5, cssWidth, 1);
+  }
+
+  const playedColor = state.rockDistortion
+    ? '#ff6b2b'
+    : isExperimental
+      ? '#2dd4bf'
+      : '#f0a54b';
+  const unplayedColor = state.rockDistortion
+    ? isExperimental
+      ? 'rgba(220, 38, 38, 0.45)'
+      : '#8e2424'
+    : isExperimental
+      ? 'rgba(56, 189, 248, 0.34)'
+      : '#32836d';
 
   for (let index = 0; index < peaks.length; index++) {
     const time = ((index + 0.5) / peaks.length) * duration;
     const adjustedPeak = Math.min(1, peaks[index] * linearGainAt(time, masterDb, gainRanges));
-    const height = Math.max(2, adjustedPeak * (WAVEFORM_HEIGHT * 0.9));
+    const height = Math.max(2, adjustedPeak * (cssHeight * 0.9));
     const isPlayed = progressRange
       ? time >= progressRange.start && time < Math.min(progressRange.end, currentTime)
       : index < playedPeak;
@@ -81,35 +102,43 @@ export function renderWaveformCanvas(
 
   if (duration > 0) {
     for (const range of gainRanges) {
-      context.fillStyle = 'rgba(24, 91, 73, 0.1)';
+      context.fillStyle = isExperimental
+        ? 'rgba(45, 212, 191, 0.12)'
+        : 'rgba(24, 91, 73, 0.1)';
       context.fillRect(
         (range.start / duration) * cssWidth,
         0,
         ((range.end - range.start) / duration) * cssWidth,
-        WAVEFORM_HEIGHT,
+        cssHeight,
       );
     }
 
     if (activeSelection) {
-      context.fillStyle = 'rgba(240, 165, 75, 0.24)';
+      context.fillStyle = isExperimental
+        ? 'rgba(251, 191, 36, 0.22)'
+        : 'rgba(240, 165, 75, 0.24)';
       context.fillRect(
         (activeSelection.start / duration) * cssWidth,
         0,
         ((activeSelection.end - activeSelection.start) / duration) * cssWidth,
-        WAVEFORM_HEIGHT,
+        cssHeight,
       );
     }
 
     // Tête de lecture (playhead) nette
     const playheadX = Math.max(0, Math.min(cssWidth, (currentTime / duration) * cssWidth));
-    context.fillStyle = state.rockDistortion ? '#ffeb3b' : '#183a31';
-    context.fillRect(playheadX - 1, 0, 2, WAVEFORM_HEIGHT);
+    context.fillStyle = state.rockDistortion
+      ? '#fde047'
+      : isExperimental
+        ? '#f8fafc'
+        : '#183a31';
+    context.fillRect(playheadX - 1, 0, 2, cssHeight);
   }
 
   if (state.waveformDrag) {
     const start = Math.min(state.waveformDrag.startX, state.waveformDrag.currentX);
     const width = Math.abs(state.waveformDrag.currentX - state.waveformDrag.startX);
     context.fillStyle = 'rgba(240, 165, 75, 0.22)';
-    context.fillRect(start, 0, width, WAVEFORM_HEIGHT);
+    context.fillRect(start, 0, width, cssHeight);
   }
 }

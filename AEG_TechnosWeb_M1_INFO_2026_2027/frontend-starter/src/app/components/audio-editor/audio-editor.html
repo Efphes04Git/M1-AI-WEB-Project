@@ -1,22 +1,22 @@
 <section class="editor-page">
   <div class="hero">
-    <p class="eyebrow">AUDIO WORKSPACE</p>
-    <h1>Audio editor</h1>
-    <p>Choose a track from your library to begin.</p>
+    <p class="eyebrow">ATELIER AUDIO</p>
+    <h1>Éditeur audio</h1>
+    <p>Sélectionnez une piste, ajustez le volume, les fondus ou la distortion Rock en temps réel.</p>
   </div>
 
   <article class="card">
     <div class="editor-topbar">
-      <a routerLink="/tracks">← Back to my library</a>
+      <a routerLink="/tracks">← Retour à ma bibliothèque</a>
       <a
         class="gesture-mode-btn"
         routerLink="/editor/gestures"
         [queryParams]="selectedTrackId() ? { trackId: selectedTrackId() } : null"
       >
-        ✋ Contrôle gestuel (MediaPipe)
+        ✋ Passer au studio gestuel (MediaPipe)
       </a>
     </div>
-    <h2>Select an audio file</h2>
+
     <audio
       #audioPlayer
       [src]="audioUrl() || null"
@@ -31,54 +31,70 @@
     ></audio>
 
     @if (loading()) {
-      <p role="status">Loading your library…</p>
+      <p role="status">Chargement de votre bibliothèque…</p>
     }
     @if (error()) {
       <p class="error" role="alert">{{ error() }}</p>
     }
     @if (emptyLibrary() && !loading() && !error()) {
       <p class="error" role="alert">
-        No audio files detected. Please add one to your library.
+        Aucun fichier audio détecté. Ajoutez une piste dans votre bibliothèque pour commencer.
       </p>
     }
-    @if (tracks().length > 0) {
-      <label for="library-track">Audio file from your library</label>
-      <select id="library-track" [value]="selectedTrackId()" (change)="selectTrack($event)">
-        <option value="">Choose a track…</option>
-        @for (track of tracks(); track track.id) {
-          <option [value]="track.id">{{ track.title }} — {{ track.originalName }}</option>
-        }
-      </select>
 
-      <div class="editing-history" aria-label="Audio edit history">
-        <button type="button" (click)="resetAllEdits()" [disabled]="!hasAudioEdits()">
-          Revert all changes
-        </button>
-        <button type="button" (click)="undo()" [disabled]="!canUndo()">
-          Undo last change
-        </button>
-        <button type="button" (click)="redo()" [disabled]="!canRedo()">
-          Redo last undo
-        </button>
+    @if (tracks().length > 0) {
+      <div class="track-selector-row">
+        <div class="track-select-field">
+          <label for="library-track">Piste à éditer</label>
+          <select id="library-track" [value]="selectedTrackId()" (change)="selectTrack($event)">
+            <option value="">Choisir une piste…</option>
+            @for (track of tracks(); track track.id) {
+              <option [value]="track.id">{{ track.title }} — {{ track.originalName }}</option>
+            }
+          </select>
+        </div>
+
+        <div class="editing-history" aria-label="Historique des modifications audio">
+          <button type="button" class="btn-secondary" (click)="undo()" [disabled]="!canUndo()">
+            ↩ Annuler
+          </button>
+          <button type="button" class="btn-secondary" (click)="redo()" [disabled]="!canRedo()">
+            ↪ Rétablir
+          </button>
+          <button
+            type="button"
+            class="btn-danger"
+            (click)="resetAllEdits()"
+            [disabled]="!hasAudioEdits()"
+          >
+            ⟲ Tout réinitialiser
+          </button>
+        </div>
       </div>
 
       @if (selectedTrack(); as track) {
         <p class="selection" role="status">
-          Selected: <strong>{{ track.title }}</strong> ({{ track.originalName }})
+          Piste active : <strong>{{ track.title }}</strong> ({{ track.originalName }})
         </p>
 
         @if (audioLoading()) {
-          <p role="status">Loading audio…</p>
+          <p role="status">Chargement de l’audio…</p>
         }
         @if (audioError()) {
           <p class="error" role="alert">{{ audioError() }}</p>
         }
+
         @if (audioUrl()) {
-          <section class="waveform-panel" aria-label="Audio waveform and playback">
+          <section class="waveform-panel" aria-label="Forme d’onde et lecture audio">
             <div class="waveform-heading">
-              <h3>Waveform</h3>
+              <div>
+                <h3>Forme d’onde</h3>
+                <p class="waveform-hint">
+                  Cliquez pour déplacer le curseur · Glissez pour sélectionner une zone
+                </p>
+              </div>
               <label class="master-gain" for="master-gain">
-                <span>Entire track</span>
+                <span>Volume global</span>
                 <input
                   id="master-gain"
                   type="range"
@@ -95,20 +111,22 @@
                 <output for="master-gain">{{ formatDb(masterDb()) }}</output>
               </label>
             </div>
+
             @if (waveformLoading()) {
-              <p role="status">Building waveform…</p>
+              <p role="status">Génération de la forme d’onde…</p>
             }
+
             @if (waveformPeaks().length > 0) {
               <canvas
                 #waveformCanvas
                 class="waveform"
                 role="slider"
                 tabindex="0"
-                aria-label="Audio timeline. Click to seek, drag to select a range, or use the arrow keys to seek."
+                aria-label="Timeline audio. Cliquez pour avancer, glissez pour sélectionner une plage, ou utilisez les flèches du clavier."
                 aria-valuemin="0"
                 [attr.aria-valuemax]="duration()"
                 [attr.aria-valuenow]="currentTime()"
-                [attr.aria-valuetext]="formatTime(currentTime()) + ' of ' + formatTime(duration())"
+                [attr.aria-valuetext]="formatTime(currentTime()) + ' sur ' + formatTime(duration())"
                 (click)="seekFromWaveform($event)"
                 (keydown)="seekWithKeyboard($event)"
                 (pointerdown)="startRangeSelection($event)"
@@ -121,15 +139,61 @@
                 <span>{{ formatTime(currentTime()) }}</span>
                 <span>{{ formatTime(duration()) }}</span>
               </div>
+
               @if (selectedRange(); as range) {
-                <p class="range-gain-status" role="status">
-                  Selected range adjustment: <strong>{{ formatDb(range.db) }}</strong>
-                  @if (range.fadeIn) { <span> · Fade in</span> }
-                  @if (range.fadeOut) { <span> · Fade out</span> }
-                  <span> · Play section: {{ formatTime(range.start) }}–{{ formatTime(range.end) }}</span>
-                </p>
+                <div class="selection-toolbar" role="region" aria-label="Effets sur la plage sélectionnée">
+                  <div class="selection-toolbar-info">
+                    <p class="range-gain-status" role="status">
+                      Plage sélectionnée ({{ formatTime(range.start) }}–{{ formatTime(range.end) }}) :
+                      <strong>{{ formatDb(range.db) }}</strong>
+                      @if (range.fadeIn) { <span> · Fade In</span> }
+                      @if (range.fadeOut) { <span> · Fade Out</span> }
+                    </p>
+                  </div>
+
+                  <form
+                    class="selection-toolbar-controls"
+                    (submit)="$event.preventDefault(); applyRangeEffects()"
+                  >
+                    <label class="inline-range-slider" for="inline-range-gain">
+                      <span>Gain : {{ formatDb(rangeDbDraft()) }}</span>
+                      <input
+                        id="inline-range-gain"
+                        type="range"
+                        min="-24"
+                        max="12"
+                        step="1"
+                        [value]="rangeDbDraft()"
+                        (input)="updateRangeDb($event)"
+                      />
+                    </label>
+                    <label class="inline-checkbox">
+                      <input
+                        type="checkbox"
+                        [checked]="rangeFadeInDraft()"
+                        (change)="updateRangeFadeIn($event)"
+                      />
+                      Fade In
+                    </label>
+                    <label class="inline-checkbox">
+                      <input
+                        type="checkbox"
+                        [checked]="rangeFadeOutDraft()"
+                        (change)="updateRangeFadeOut($event)"
+                      />
+                      Fade Out
+                    </label>
+                    <div class="selection-toolbar-actions">
+                      <button type="submit">Appliquer</button>
+                      <button type="button" class="btn-secondary" (click)="clearSelection()">
+                        Effacer sélection
+                      </button>
+                    </div>
+                  </form>
+                </div>
               }
             }
+
             @if (waveformError()) {
               <p class="error" role="alert">{{ waveformError() }}</p>
             }
@@ -143,36 +207,38 @@
               >
                 {{
                   isPlaying()
-                    ? 'Pause'
+                    ? '⏸ Pause'
                     : playbackRange()
-                      ? 'Resume section'
+                      ? '▶ Reprendre la sélection'
                       : selectedRange()
-                        ? 'Play section'
-                        : 'Play'
+                        ? '▶ Lire la sélection'
+                        : '▶ Lecture'
                 }}
               </button>
-              <button type="button" (click)="stop()" [disabled]="!audioUrl()">
-                Stop
+              <button type="button" class="btn-secondary" (click)="stop()" [disabled]="!audioUrl()">
+                ⏹ Stop
               </button>
               <button
                 type="button"
-                class="rock-toggle"
+                class="btn-secondary rock-toggle"
                 [class.active]="rockDistortion()"
                 [attr.aria-pressed]="rockDistortion()"
                 (click)="toggleRockDistortion()"
                 [disabled]="!audioUrl()"
               >
-                🤘 Rock Distortion: {{ rockDistortion() ? 'ON' : 'OFF' }}
+                🤘 Distortion Rock : {{ rockDistortion() ? 'ACTIVE' : 'OFF' }}
               </button>
             </div>
+
             @if (playbackError()) {
               <p class="error" role="alert">{{ playbackError() }}</p>
             }
+
             @if (rangeEditorPosition(); as position) {
               <form
                 class="range-gain-menu"
                 role="dialog"
-                aria-label="Selected range audio effects"
+                aria-label="Effets sur la plage sélectionnée"
                 [style.left.px]="position.left"
                 [style.top.px]="position.top"
                 (click)="$event.stopPropagation()"
@@ -184,11 +250,11 @@
                   [class.dragging]="isRangeEditorDragging()"
                   (pointerdown)="startRangeEditorDrag($event)"
                 >
-                  <h4>Selected range effects</h4>
-                  <span aria-hidden="true">Drag to move</span>
+                  <h4>Effets de la sélection</h4>
+                  <span aria-hidden="true">Déplacer</span>
                 </div>
                 <p>{{ formatTime(selectedRange()?.start ?? 0) }}–{{ formatTime(selectedRange()?.end ?? 0) }}</p>
-                <label for="range-gain">Gain: {{ formatDb(rangeDbDraft()) }}</label>
+                <label for="range-gain">Gain : {{ formatDb(rangeDbDraft()) }}</label>
                 <input
                   id="range-gain"
                   type="range"
@@ -206,7 +272,7 @@
                     [checked]="rangeFadeInDraft()"
                     (change)="updateRangeFadeIn($event)"
                   />
-                  Fade in across selected range
+                  Fade In sur la sélection
                 </label>
                 <label class="range-effect-option">
                   <input
@@ -215,11 +281,13 @@
                     [checked]="rangeFadeOutDraft()"
                     (change)="updateRangeFadeOut($event)"
                   />
-                  Fade out across selected range
+                  Fade Out sur la sélection
                 </label>
                 <div class="range-gain-actions">
-                  <button type="submit">Apply effects</button>
-                  <button type="button" (click)="closeRangeEditor()">Cancel</button>
+                  <button type="submit">Appliquer</button>
+                  <button type="button" class="btn-secondary" (click)="closeRangeEditor()">
+                    Fermer
+                  </button>
                 </div>
               </form>
             }
@@ -229,23 +297,29 @@
 
       @if (pages() > 1) {
         <div class="pager">
-          <button type="button" (click)="load(page() - 1)" [disabled]="page() <= 1 || loading()">
-            Previous
+          <button
+            type="button"
+            class="btn-secondary"
+            (click)="load(page() - 1)"
+            [disabled]="page() <= 1 || loading()"
+          >
+            ← Précédent
           </button>
           <span>Page {{ page() }} / {{ pages() }}</span>
-          <button type="button" (click)="load(page() + 1)" [disabled]="page() >= pages() || loading()">
-            Next
+          <button
+            type="button"
+            class="btn-secondary"
+            (click)="load(page() + 1)"
+            [disabled]="page() >= pages() || loading()"
+          >
+            Suivant →
           </button>
         </div>
       }
     }
 
     <p class="note">
-      Click the waveform to set the playback position; press Play to start. Seeking while playing
-      continues from the new position. Dragging selects a range without changing playback. Right-click a
-      selection to adjust gain or apply fades. Fades span the selected area; when both are enabled,
-      the fade-in uses the first half and the fade-out the second half. These effects change playback
-      in this editor and do not alter the library’s original audio file.
+      Les effets sont appliqués en temps réel dans cet éditeur sans modifier le fichier original.
     </p>
   </article>
 </section>

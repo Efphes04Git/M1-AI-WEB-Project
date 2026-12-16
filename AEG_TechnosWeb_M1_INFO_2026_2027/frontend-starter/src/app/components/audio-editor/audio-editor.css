@@ -53,6 +53,74 @@
   border-color: #bf360c;
 }
 
+.track-selector-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 0.85rem;
+}
+
+.track-select-field {
+  flex: 1 1 260px;
+}
+
+.track-select-field label {
+  margin-top: 0;
+}
+
+.waveform-hint {
+  margin: 0.15rem 0 0;
+  font-size: 0.82rem;
+  color: #5b726b;
+}
+
+.selection-toolbar {
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+  padding: 0.85rem 1rem;
+  border-radius: 10px;
+  background: #fff9eb;
+  border: 1px solid #f2cf8d;
+}
+
+.selection-toolbar-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.85rem;
+}
+
+.inline-range-slider {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin: 0;
+  font-size: 0.88rem;
+}
+
+.inline-range-slider input {
+  width: 120px;
+  padding: 0;
+  accent-color: #1d755e;
+}
+
+.inline-checkbox {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  margin: 0;
+  font-size: 0.88rem;
+  cursor: pointer;
+}
+
+.selection-toolbar-actions {
+  display: flex;
+  gap: 0.45rem;
+  margin-left: auto;
+}
+
 select {
   width: 100%;
   padding: 0.75rem;

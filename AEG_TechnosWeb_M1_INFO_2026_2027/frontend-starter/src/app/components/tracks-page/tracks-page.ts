@@ -2,7 +2,7 @@ import { HttpErrorResponse, HttpEventType } from '@angular/common/http';
 import { Component, computed, inject, OnDestroy, signal } from '@angular/core';
 import { MatSnackBar, MatSnackBarModule } from '@angular/material/snack-bar';
 import { FormControl, ReactiveFormsModule } from '@angular/forms';
-import { Router } from '@angular/router';
+import { Router, RouterLink } from '@angular/router';
 import { Track } from '../../shared/models/track.model';
 import { TrackService } from '../../shared/services/track.service';
 import { apiErrorMessage } from '../../shared/utils/api-error';
@@ -20,7 +20,7 @@ const ALLOWED_AUDIO_TYPES = new Set([
 ]);
 
 @Component({
-  imports: [MatSnackBarModule, ReactiveFormsModule],
+  imports: [MatSnackBarModule, ReactiveFormsModule, RouterLink],
   templateUrl: './tracks-page.html',
   styleUrl: './tracks-page.css',
 })
@@ -58,6 +58,8 @@ export class TracksPageComponent implements OnDestroy {
   readonly audioError = signal('');
   readonly deletingTrackId = signal<string | null>(null);
   readonly audioUrl = signal('');
+  readonly isDraggingAudio = signal(false);
+  readonly selectedFileName = signal('');
   readonly title = new FormControl('', { nonNullable: true });
   private fileInput?: HTMLInputElement;
   private coverInput?: HTMLInputElement;
@@ -77,7 +79,34 @@ export class TracksPageComponent implements OnDestroy {
     }
 
     this.fileInput = event.target;
-    this.file = event.target.files?.[0];
+    this.selectAudioFile(event.target.files?.[0], event.target);
+  }
+
+  onAudioDragOver(event: DragEvent): void {
+    event.preventDefault();
+    if (!this.uploadLoading()) {
+      this.isDraggingAudio.set(true);
+    }
+  }
+
+  onAudioDragLeave(event: DragEvent): void {
+    event.preventDefault();
+    this.isDraggingAudio.set(false);
+  }
+
+  onAudioDrop(event: DragEvent): void {
+    event.preventDefault();
+    this.isDraggingAudio.set(false);
+    if (this.uploadLoading()) {
+      return;
+    }
+    const dropped = event.dataTransfer?.files?.[0];
+    this.selectAudioFile(dropped);
+  }
+
+  private selectAudioFile(nextFile: File | undefined, input?: HTMLInputElement): void {
+    this.file = nextFile;
+    this.selectedFileName.set(nextFile?.name ?? '');
     this.uploadError.set('');
     this.uploadSuccess.set('');
 
@@ -85,8 +114,11 @@ export class TracksPageComponent implements OnDestroy {
       const validationError = this.validateFile(this.file);
       if (validationError) {
         this.file = undefined;
-        event.target.value = '';
+        this.selectedFileName.set('');
+        if (input) input.value = '';
         this.uploadError.set(validationError);
+      } else if (!this.title.value.trim()) {
+        this.title.setValue(this.file.name.replace(/\.[^.]+$/, ''));
       }
     }
 
